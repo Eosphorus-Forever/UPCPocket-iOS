@@ -256,8 +256,17 @@ final class TimetableModel {
 
     private func resumeCacheReads() async {
         let currentSession = sessionID
-        if week.isLoading, let selection { await select(selection) }
-        guard currentSession == sessionID else { return }
-        if today.isLoading { await loadToday(on: CampusClock.day(now()), force: true) }
+        let day = CampusClock.day(now())
+        if today.isLoading { await loadToday(on: day, force: true) }
+        guard currentSession == sessionID, let info = index.value else { return }
+        switch week {
+        case .idle, .loading:
+            if let choice = selection.flatMap({ info.contains($0) ? $0 : nil })
+                ?? today.value?.selection ?? info.suggestedWeek(on: day) {
+                await select(choice)
+            }
+        case .ready, .failed:
+            break
+        }
     }
 }

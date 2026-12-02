@@ -104,6 +104,30 @@ final class CampusModelsTests: XCTestCase {
         if case .failed(.cacheMissing) = model.week {} else { XCTFail("Expected cleared cache") }
     }
 
+    func testCancellingLoginDuringCacheRestoreStillSelectsAWeek() async {
+        let cached = week()
+        let service = FakeTimetable(index: index, today: cached, selected: cached)
+        let entered = AsyncStream<Void>.makeStream()
+        let release = AsyncStream<Void>.makeStream()
+        service.nextTodayRead = {
+            entered.continuation.finish()
+            for await _ in release.stream {}
+            return .success(cached)
+        }
+        let model = TimetableModel(service: service, defaults: defaults(), now: { self.instant("2025-09-01T01:00:00Z") })
+        let restoring = Task { await model.restore() }
+        for await _ in entered.stream {}
+
+        await model.beginLogin()
+        XCTAssertEqual(model.session, .awaiting)
+        await model.cancelLogin()
+        release.continuation.finish()
+        await restoring.value
+
+        XCTAssertEqual(model.selection, selection)
+        XCTAssertEqual(model.week.value?.days.count, 7)
+    }
+
     func testClassroomFiltersAndLateResultDiscarded() async {
         let service = FakeClassrooms()
         let model = ClassroomModel(service: service, defaults: defaults(), now: instant("2025-09-01T01:00:00Z"))
@@ -128,6 +152,7 @@ final class CampusModelsTests: XCTestCase {
 private final class FakeTimetable: TimetableService {
     let info: SchoolIndex
     var today: Result<SchoolWeek, PocketIssue>
+    var nextTodayRead: (() async -> Result<SchoolWeek, PocketIssue>)?
     var selected: Result<SchoolWeek, PocketIssue>
     var loginCount = 0
     var cancelCount = 0
@@ -138,7 +163,13 @@ private final class FakeTimetable: TimetableService {
     }
     func cachedIndex() async -> Result<SchoolIndex, PocketIssue> { .success(info) }
     func cachedWeek(_ selection: WeekSelection) async -> Result<SchoolWeek, PocketIssue> { selected }
-    func cachedWeek(on day: String) async -> Result<SchoolWeek, PocketIssue> { today }
+    func cachedWeek(on day: String) async -> Result<SchoolWeek, PocketIssue> {
+        if let read = nextTodayRead {
+            nextTodayRead = nil
+            return await read()
+        }
+        return today
+    }
     func syncWeek(_ selection: WeekSelection) async -> Result<SchoolWeek, PocketIssue> { syncCount += 1; return today }
     func beginLogin() async -> Result<SchoolLogin, PocketIssue> {
         loginCount += 1

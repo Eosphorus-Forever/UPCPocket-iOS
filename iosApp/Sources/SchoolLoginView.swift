@@ -11,7 +11,7 @@ struct SchoolLoginView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                if let loadIssue {
+                if let loadIssue, timetable.session == .awaiting {
                     StatePanel(title: loadIssue.title, detail: loadIssue.detail,
                                icon: "exclamationmark.circle", actionLabel: "重新加载登录页") {
                         self.loadIssue = nil
@@ -95,27 +95,20 @@ private struct SchoolWebView: UIViewRepresentable {
         }
 
         func webView(
-            _ webView: WKWebView,
-            decidePolicyFor action: WKNavigationAction,
-            decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
-        ) {
-            guard let target = action.targetFrame, !handedOff else {
-                decisionHandler(.cancel)
-                return
-            }
+            _ webView: WKWebView, decidePolicyFor action: WKNavigationAction
+        ) async -> WKNavigationActionPolicy {
+            guard let target = action.targetFrame, !handedOff else { return .cancel }
             let allowed = action.request.url.map { attempt.allowsNavigation($0.absoluteString) } == true
-            decisionHandler(allowed ? .allow : .cancel)
             if !allowed && target.isMainFrame { onFailure(.blockedPage) }
+            return allowed ? .allow : .cancel
         }
 
         func webView(
-            _ webView: WKWebView,
-            decidePolicyFor response: WKNavigationResponse,
-            decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void
-        ) {
+            _ webView: WKWebView, decidePolicyFor response: WKNavigationResponse
+        ) async -> WKNavigationResponsePolicy {
             let allowed = response.response.url.map { attempt.allowsNavigation($0.absoluteString) } == true
-            decisionHandler(allowed ? .allow : .cancel)
             if !allowed && response.isForMainFrame { onFailure(.blockedPage) }
+            return allowed ? .allow : .cancel
         }
 
         func webView(
