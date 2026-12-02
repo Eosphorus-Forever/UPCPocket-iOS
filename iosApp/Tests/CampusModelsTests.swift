@@ -1,0 +1,169 @@
+import XCTest
+@testable import UPCPocket
+
+@MainActor
+final class CampusModelsTests: XCTestCase {
+    private let term = TermID(year: "2025-2026", term: "1")
+    private var selection: WeekSelection { WeekSelection(term: term, number: 1) }
+    private var index: SchoolIndex {
+        SchoolIndex(terms: [SchoolTerm(id: term, label: "学期", startDate: "2025-09-01", totalWeeks: 20)], currentTerm: term, reportedWeek: 1)
+    }
+    private func week(_ number: Int = 1, courses: [CourseMeeting] = []) -> SchoolWeek {
+        SchoolWeek(selection: WeekSelection(term: term, number: number), days: (1...7).map { String(format: "2025-09-%02d", $0 + (number - 1) * 7) }, courses: courses, fetchedAt: Date(timeIntervalSince1970: 0))
+    }
+    private func defaults() -> UserDefaults {
+        let name = "UPCPocketTests.\(UUID().uuidString)"
+        let result = UserDefaults(suiteName: name)!
+        result.removePersistentDomain(forName: name)
+        return result
+    }
+    private func instant(_ iso: String) -> Date { ISO8601DateFormatter().date(from: iso)! }
+
+    func testShanghaiDateAcrossUTCDateBoundaryAndTermWeeks() {
+        XCTAssertEqual(CampusClock.day(instant("2025-08-31T16:00:00Z")), "2025-09-01")
+        XCTAssertEqual(CampusClock.minuteOfDay(instant("2025-08-31T16:00:00Z")), 0)
+        XCTAssertNil(CampusClock.date("2025-02-30"))
+        XCTAssertEqual(index.suggestedWeek(on: "2025-09-08")?.number, 2)
+    }
+
+    func testWeekLayoutThresholdAndAccessibility() {
+        XCTAssertFalse(WeekLayout.usesColumns(width: 819, accessibilitySize: false))
+        XCTAssertTrue(WeekLayout.usesColumns(width: 820, accessibilitySize: false))
+        XCTAssertFalse(WeekLayout.usesColumns(width: 1000, accessibilitySize: true))
+    }
+
+    func testActionableErrorMapping() {
+        for issue in [PocketIssue.invalidInput, .authRequired, .loginInProgress, .superseded, .cacheMissing, .network, .timeout, .upstream, .invalidResponse, .responseTooLarge, .storage] {
+            XCTAssertEqual(PocketIssue(sharedCode: issue.rawValue), issue)
+            XCTAssertFalse(issue.title.isEmpty)
+            XCTAssertFalse(issue.detail.isEmpty)
+        }
+        XCTAssertEqual(PocketIssue(sharedCode: "UNKNOWN"), .unexpected)
+        XCTAssertEqual(PocketIssue(sharedCode: nil), .unexpected)
+    }
+
+    func testRealBellScheduleDoesNotInventPeriods13And14() {
+        let service = SchoolKitService()
+        XCTAssertNotNil(service.time(for: 1))
+        XCTAssertNotNil(service.time(for: 12))
+        XCTAssertNil(service.time(for: 13))
+        XCTAssertNil(service.time(for: 14))
+        XCTAssertNil(service.time(for: 0))
+    }
+
+    func testNextCourseUsesTodayAndSkipsUnknownTimes() {
+        let courses = [
+            CourseMeeting(id: "early", name: "早", day: "2025-09-01", firstPeriod: 1, lastPeriod: 1, location: nil, teacher: nil, weeks: ""),
+            CourseMeeting(id: "next", name: "下节", day: "2025-09-01", firstPeriod: 3, lastPeriod: 3, location: nil, teacher: nil, weeks: ""),
+            CourseMeeting(id: "unknown", name: "未知", day: "2025-09-01", firstPeriod: 13, lastPeriod: 13, location: nil, teacher: nil, weeks: ""),
+            CourseMeeting(id: "tomorrow", name: "明天", day: "2025-09-02", firstPeriod: 1, lastPeriod: 1, location: nil, teacher: nil, weeks: "")
+        ]
+        let time: (CourseMeeting) -> BellTime? = { course in
+            switch course.firstPeriod {
+            case 1: BellTime(startsAt: "08:00", endsAt: "08:45")
+            case 3: BellTime(startsAt: "10:00", endsAt: "10:45")
+            default: nil
+            }
+        }
+        XCTAssertEqual(week(courses: courses).nextCourse(at: instant("2025-09-01T01:00:00Z"), time: time)?.id, "next")
+        XCTAssertNil(week(courses: courses).nextCourse(at: instant("2025-09-01T04:00:00Z"), time: time))
+    }
+
+    func testCacheMissingAndEmptyWeekAreDistinctAndHistoryDoesNotReplaceToday() async {
+        let service = FakeTimetable(index: index, today: week(), selected: week())
+        let model = TimetableModel(service: service, defaults: defaults(), now: { self.instant("2025-09-01T01:00:00Z") })
+        await model.restore()
+        XCTAssertEqual(model.today.value?.days.count, 7)
+        XCTAssertEqual(model.today.value?.courses.count, 0)
+        service.selected = .failure(.cacheMissing)
+        await model.select(WeekSelection(term: term, number: 2))
+        if case .failed(.cacheMissing) = model.week {} else { XCTFail("Expected missing historical cache") }
+        XCTAssertEqual(model.today.value?.selection.number, 1)
+    }
+
+    func testExplicitLoginCancelAndLoginThenSyncAndSignOut() async {
+        let service = FakeTimetable(index: index, today: week(), selected: week())
+        let model = TimetableModel(service: service, defaults: defaults(), now: { self.instant("2025-09-01T01:00:00Z") })
+        await model.restore()
+        XCTAssertEqual(service.loginCount, 0)
+        await model.synchronize()
+        XCTAssertEqual(model.session, .awaiting)
+        XCTAssertEqual(service.syncCount, 0)
+        await model.cancelLogin()
+        XCTAssertEqual(service.cancelCount, 1)
+        XCTAssertEqual(model.session, .signedOut)
+        await model.synchronize()
+        let login = try! XCTUnwrap(model.login)
+        await model.completeLogin(id: login.id, landing: "https://example.test/landing", cookies: [])
+        XCTAssertEqual(model.session, .signedIn)
+        XCTAssertEqual(service.syncCount, 1)
+        await model.signOut()
+        XCTAssertEqual(service.signOutCount, 1)
+        XCTAssertNil(model.selection)
+        XCTAssertNil(model.today.value)
+        if case .failed(.cacheMissing) = model.week {} else { XCTFail("Expected cleared cache") }
+    }
+
+    func testClassroomFiltersAndLateResultDiscarded() async {
+        let service = FakeClassrooms()
+        let model = ClassroomModel(service: service, defaults: defaults(), now: instant("2025-09-01T01:00:00Z"))
+        let task = Task { await model.query() }
+        await service.waitForRequest()
+        XCTAssertEqual(service.requests.first?.campus, .tangdaowan)
+        model.selectCampus(.guzhenkou)
+        model.togglePeriod(1)
+        service.finish(ClassroomAvailability(buildings: ["全部", "旧楼"], rooms: []))
+        await task.value
+        XCTAssertEqual(model.filters.campus, .guzhenkou)
+        XCTAssertFalse(model.filters.periods.contains(1))
+        XCTAssertEqual(model.buildings, ["全部"])
+        if case .idle = model.availability {} else { XCTFail("Stale response must be discarded") }
+        for period in 2...5 { model.togglePeriod(period) }
+        await model.query()
+        XCTAssertEqual(service.requests.count, 1, "Empty period filter must not query")
+    }
+}
+
+@MainActor
+private final class FakeTimetable: TimetableService {
+    let info: SchoolIndex
+    var today: Result<SchoolWeek, PocketIssue>
+    var selected: Result<SchoolWeek, PocketIssue>
+    var loginCount = 0
+    var cancelCount = 0
+    var syncCount = 0
+    var signOutCount = 0
+    init(index: SchoolIndex, today: SchoolWeek, selected: SchoolWeek) {
+        info = index; self.today = .success(today); self.selected = .success(selected)
+    }
+    func cachedIndex() async -> Result<SchoolIndex, PocketIssue> { .success(info) }
+    func cachedWeek(_ selection: WeekSelection) async -> Result<SchoolWeek, PocketIssue> { selected }
+    func cachedWeek(on day: String) async -> Result<SchoolWeek, PocketIssue> { today }
+    func syncWeek(_ selection: WeekSelection) async -> Result<SchoolWeek, PocketIssue> { syncCount += 1; return today }
+    func beginLogin() async -> Result<SchoolLogin, PocketIssue> {
+        loginCount += 1
+        return .success(SchoolLogin(url: URL(string: "https://example.test")!, allowsNavigation: { _ in true }, isLandingPage: { $0 == "https://example.test/landing" }, complete: { _, _ in .success(self.info) }, cancel: { self.cancelCount += 1 }))
+    }
+    func signOut() async -> Result<Void, PocketIssue> { signOutCount += 1; return .success(()) }
+    func time(for period: Int) -> BellTime? { nil }
+}
+
+@MainActor
+private final class FakeClassrooms: ClassroomService {
+    var requests: [ClassroomFilters] = []
+    private var pending: CheckedContinuation<Result<ClassroomAvailability, PocketIssue>, Never>?
+    private var started: CheckedContinuation<Void, Never>?
+    func query(_ filters: ClassroomFilters) async -> Result<ClassroomAvailability, PocketIssue> {
+        requests.append(filters)
+        return await withCheckedContinuation { continuation in
+            pending = continuation
+            started?.resume()
+            started = nil
+        }
+    }
+    func waitForRequest() async {
+        if !requests.isEmpty { return }
+        await withCheckedContinuation { started = $0 }
+    }
+    func finish(_ result: ClassroomAvailability) { pending?.resume(returning: .success(result)); pending = nil }
+}

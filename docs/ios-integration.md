@@ -1,6 +1,6 @@
 # UPCPocketKit 接入 SwiftUI
 
-`shared/` 由 KMP 侧维护，使用根目录的 Gradle Wrapper 和版本目录构建 `UPCPocketKit`。SwiftUI 源码和 Xcode 工程位于 [`iosApp/`](../iosApp/README.md)，由 SwiftUI 侧维护。
+`shared/` 使用根目录的 Gradle Wrapper 和版本目录构建 `UPCPocketKit`。`iosApp/` 用 XcodeGen 生成 App 工程，通过 `SchoolKitService` 适配 SwiftUI 需要的状态和页面数据。 [App 构建与侧载](../iosApp/README.md) · [Swift 适配层](../iosApp/Sources/SchoolService.swift)
 
 ## 从 GitHub Actions 获取框架
 
@@ -30,7 +30,7 @@ tar -xzf ~/Downloads/UPCPocketKit-xcframework/UPCPocketKit.xcframework.tar.gz -C
 
 在 Xcode 的应用 target 中加入 `iosApp/Frameworks/UPCPocketKit.xcframework` 或本地构建的框架。静态链接时选择 **Do Not Embed**，在 Swift 中使用 `import UPCPocketKit`。同一次构建链接一种配置。导出通过 Kotlin/Native 的 Objective-C 桥接。 [XCFramework 构建](https://kotlinlang.org/docs/multiplatform/multiplatform-build-native-binaries.html) · [Swift 互操作](https://kotlinlang.org/docs/native-objc-interop.html)
 
-当前固定 Kotlin 2.3.10 和 Ktor Darwin 3.4.1。Kotlin/Native 2.3.10 内置的 iOS 下限是 14.0，`shared/build.gradle.kts` 将框架下限显式设为 **iOS 15.0**，与 Xcode 26.0.1 支持的部署范围一致。在 `iosApp` 的应用 target 中把 `iOS Deployment Target` 设为 15.0 或更高。SwiftUI 侧可按所用系统 API 选 15、16 或 17。提高下限后，运行更早版本 iOS 的设备无法安装该应用。 [Kotlin/Native 2.3.10 配置](https://github.com/JetBrains/kotlin/blob/v2.3.10/kotlin-native/konan/konan.properties) · [Xcode 系统要求](https://developer.apple.com/xcode/system-requirements/)
+当前固定 Kotlin 2.3.10 和 Ktor Darwin 3.4.1。`shared/build.gradle.kts` 将框架下限显式设为 **iOS 15.0**。`iosApp` 使用 Observation 和 SwiftUI，应用 target 的部署下限为 **iOS/iPadOS 17.0**，`TARGETED_DEVICE_FAMILY` 为 `1,2`。 [App 工程配置](../iosApp/project.yml) · [Xcode 系统要求](https://developer.apple.com/xcode/system-requirements/)
 
 ```mermaid
 flowchart LR
@@ -47,7 +47,7 @@ flowchart LR
 1. 由用户发起 `UpcPocket.shared.timetable.beginLogin()`。保留返回的 `TimetableLogin`，每次尝试创建独立的 `WKWebViewConfiguration`，设置 `websiteDataStore = .nonPersistent()`，加载 `loginUrl`。
 2. 在 `WKNavigationDelegate` 中用 `attempt.allowsNavigation(url:)` 判断文档导航，拒绝空 target frame、弹窗及不匹配的 URL，并使用系统默认 TLS 校验。密码和验证步骤均留在校方页面。 [WebKit 临时存储](https://developer.apple.com/documentation/webkit/wkwebsitedatastore/nonpersistent())
 3. 主文档加载完成后，用 `attempt.isLandingPage(url:)` 检查课表落地页。从本次 WebView 的 Cookie store 读取 Cookie，向 `completeLogin(login:landingUrl:cookies:)` 传入精确属于 `app.upc.edu.cn` 的项。每次尝试只开启一个交接请求。 [读取 WebKit Cookie](https://developer.apple.com/documentation/webkit/wkhttpcookiestore/getallcookies(_:))
-4. KMP 以已校验的 Cookie 请求课表索引，只有索引读取且新快照落盘成功时才返回 `TimetableIndex`。收起登录视图并释放独立 WebView。关闭或取消时调用 `cancelLogin(login:)`。已有课表缓存可再次读取，下一次联网同步需要登录。
+4. KMP 以已校验的 Cookie 请求课表索引，只有索引读取且新快照落盘成功时才返回 `TimetableIndex`。收起登录视图并释放独立 WebView。网页交接前关闭时调用 `cancelLogin(login:)`，已有课表缓存可再次读取。交接开始后等待验证结果，失败时结束尝试并提供重试。 [登录页面](../iosApp/Sources/SchoolLoginView.swift) · [会话状态](../iosApp/Sources/TimetableModel.swift)
 
 接入片段使用 Swift async 导入。导航代理应先持有 `TimetableLogin`，再调用 `webView.load`。
 
@@ -88,6 +88,7 @@ func completeTimetableLogin(
 | 仓库方法 | 行为 |
 | --- | --- |
 | `timetable.cachedIndex()`、`cachedWeek(year:term:week:)` | 首屏可直接读取本地快照。`CACHE_MISSING` 表示没有匹配的缓存。 |
+| `timetable.cachedWeekForDate(date:)` | 读取覆盖该上海校园日期的完整缓存周。有多份匹配时取同步时间最新的一份。首页使用这个入口读取今日课程。 |
 | `timetable.refreshIndex()` | 使用当前会话查询学期索引，保留学期信息一致的已同步周。 |
 | `timetable.syncWeek(year:term:week:)` | 用索引中的学年和学期标识查询所选教学周。成功空周的 `meetings` 为空，且仍有七天 `dates`。 |
 | `timetable.signOut()` | 使当前会话和未完成的登录失效并清除课表缓存。返回 `nil` 表示清除成功。返回 `STORAGE` 时提示重试清除，当前进程会阻止读取此前的课表。 |
@@ -101,4 +102,4 @@ func completeTimetableLogin(
 
 iOS 将课表索引和成功周以版本化 JSON 原子写入应用的 `Library/Caches/UPCPocketKit`。缓存可能由系统清理。Cookie 只存在进程内，密码只在官方页面输入。结束进程后可离线读取已缓存课表。原版课表接口缺少用户标识，每次新会话成功时用新索引替换旧快照。JVM 默认使用内存缓存，磁盘缓存测试复用 iOS 使用的共享文件实现。 [Apple 文件目录约定](https://developer.apple.com/documentation/foundation/using-the-file-system-effectively)
 
-Ubuntu 和 Windows CI 运行 common metadata 编译和 JVM 测试。macOS CI 构建框架、检查三个架构切片并编译一段 Swift 导入代码。接入宿主后，在真机校园网络中核验本人账号的登录、验证码、Cookie 交接、单周同步和退出。Swift 示例以 Xcode 生成的接口为准。
+Ubuntu 和 Windows CI 运行 common metadata 编译和 JVM 测试。macOS CI 构建框架，检查架构切片和 iOS 15.0 的 Swift 导入，生成 App 工程并在 iPad 模拟器上运行 Swift 单元测试。真机由 CI 生成无签名 IPA。用本人账号签名安装后，在校园网络中核验登录、验证码、Cookie 交接、单周同步及退出。 [iPad 试跑](../iosApp/README.md#windows-侧载到-ipad)

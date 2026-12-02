@@ -67,6 +67,7 @@ class TimetableRepositoryTest {
             assertEquals(0, requests)
             val login = repo.beginLogin()
             assertEquals(PocketError.LOGIN_IN_PROGRESS, repo.cachedIndex().error)
+            assertEquals(PocketError.LOGIN_IN_PROGRESS, repo.cachedWeekForDate("2026-09-07").error)
             val cookies = listOf(
                 webCookie(),
                 webCookie("indexOnly", "a", ".app.upc.edu.cn", indexPath),
@@ -92,6 +93,9 @@ class TimetableRepositoryTest {
 
             val relaunched = TimetableRepository(http, cache, testClock)
             assertEquals(week, relaunched.cachedWeek(YEAR, TERM, 1).value)
+            assertEquals(week, relaunched.cachedWeekForDate("2026-09-07").value)
+            assertEquals(PocketError.CACHE_MISSING, relaunched.cachedWeekForDate("2026-09-13").error)
+            assertEquals(PocketError.INVALID_INPUT, relaunched.cachedWeekForDate("2026-09-31").error)
             assertEquals(PocketError.AUTH_REQUIRED, relaunched.refreshIndex().error)
             assertEquals(2, requests)
         }
@@ -110,6 +114,7 @@ class TimetableRepositoryTest {
             assertNotNull(repo.completeLogin(repo.beginLogin(), landing, listOf(webCookie())).value)
             val empty = assertNotNull(repo.syncWeek(YEAR, TERM, 1).value)
             assertTrue(empty.meetings.isEmpty())
+            assertEquals(empty, repo.cachedWeekForDate("2026-09-07").value)
 
             weekResponse = TIMETABLE_WEEK_FIXTURE.replace("2026-09-07", "2026-09-08")
             assertEquals(PocketError.PROTOCOL, repo.syncWeek(YEAR, TERM, 1).error)

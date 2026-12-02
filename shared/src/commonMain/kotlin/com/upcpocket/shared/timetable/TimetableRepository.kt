@@ -6,6 +6,7 @@ import com.upcpocket.shared.PocketResult
 import com.upcpocket.shared.fail
 import com.upcpocket.shared.network.SchoolEndpoint
 import com.upcpocket.shared.network.SchoolHttp
+import com.upcpocket.shared.network.schoolDate
 import com.upcpocket.shared.pocketResult
 import io.ktor.http.parameters
 import kotlinx.coroutines.NonCancellable
@@ -87,6 +88,15 @@ class TimetableRepository internal constructor(
         state.withLock {
             readCache().weeks.firstOrNull { it.term.year == year && it.term.term == term && it.week == week }
                 ?: fail(PocketError.CACHE_MISSING)
+        }
+    }
+
+    /** Reads a complete cached week covering the campus date without opening a session. */
+    suspend fun cachedWeekForDate(date: String): PocketResult<TimetableWeek> = pocketResult {
+        val campusDate = schoolDate(date)?.toString() ?: fail(PocketError.INVALID_INPUT)
+        state.withLock {
+            readCache().weeks.asSequence().filter { campusDate in it.dates }
+                .maxByOrNull(TimetableWeek::fetchedAtEpochMillis) ?: fail(PocketError.CACHE_MISSING)
         }
     }
 

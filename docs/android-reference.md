@@ -16,7 +16,7 @@
 | 石光 `shiguang`、e站通 `service-portal` | 独立认证及只读个人数据，分别查询活动、学分学时或办事目录、本人事项。 | 待接入。 |
 | 地图、通讯录、卓越楼、培养方案 | `campusmap`、`directory`、`floorplan`、`curriculum` 处理随包资源或学校公开页面。校园路网有独立数据许可。 | 待接入。 |
 | 待办、日程、专注 `todo`、`focus` | Room 持有任务、截止时间、提醒 revision、个人日程和专注活动与历史。校区、外观、首页布局等使用 DataStore。 | 待接入。 |
-| 宿主与 PWA | Android 宿主含系统组件、提醒、诊断及 APK 更新。现有 PWA 用 IndexedDB 原子保存 V3 学期导出的所有周，个人日程、待办及专注各有本地存储。 | SwiftUI、WidgetKit、通知及 V3 导入由后续阶段接入。 |
+| 宿主与 PWA | Android 宿主含系统组件、提醒、诊断及 APK 更新。现有 PWA 用 IndexedDB 原子保存 V3 学期导出的所有周，个人日程、待办及专注各有本地存储。 | SwiftUI 原型提供首页、课表、空闲教室和设置。WidgetKit、通知及 V3 导入待接入。 |
 
 详见原版的业务链路、持久化和隐私说明。 [业务会话](https://github.com/dlam12138/UPCPocket/blob/d17cfdf8d2c928619925f74af273cd45850a30a0/docs/adr/002-account-generation-and-business-sessions.md) · [数据所有权](https://github.com/dlam12138/UPCPocket/blob/d17cfdf8d2c928619925f74af273cd45850a30a0/docs/adr/003-data-ownership-and-schema-compatibility.md) · [隐私说明](https://github.com/dlam12138/UPCPocket/blob/d17cfdf8d2c928619925f74af273cd45850a30a0/docs/PRIVACY.md) · [官方入口](https://github.com/dlam12138/UPCPocket/blob/d17cfdf8d2c928619925f74af273cd45850a30a0/docs/upc/%E5%AE%98%E6%96%B9%E5%85%A5%E5%8F%A3.md)
 
