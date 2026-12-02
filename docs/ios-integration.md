@@ -17,7 +17,7 @@ tar -xzf ~/Downloads/UPCPocketKit-xcframework/UPCPocketKit.xcframework.tar.gz -C
 
 ## macOS 本地构建
 
-在 macOS 上使用 JDK 17 或更新的 JDK，并通过 `xcodebuild -version` 核对 Xcode。CI 使用 `macos-26` 上的 Xcode 26.0.1（iOS 26.0 SDK），与 Kotlin 2.3.10 的 Xcode 兼容版本一致。 [CI 镜像](https://github.com/actions/runner-images/blob/main/images/macos/macos-26-arm64-Readme.md#xcode) · [KMP 版本兼容表](https://kotlinlang.org/docs/multiplatform/multiplatform-compatibility-guide.html#version-compatibility)
+在 macOS 上使用 JDK 17 或更新的 JDK，并通过 `xcodebuild -version` 核对 Xcode。CI 使用 `macos-26` 上的 Xcode 26.0.1（iOS 26.0 SDK）编译框架和宿主，与 Kotlin 2.3.10 的 Xcode 兼容版本一致。Swift 测试在预装的 Xcode 26.2 与 iPad 模拟器上运行。 [CI 镜像](https://github.com/actions/runner-images/blob/main/images/macos/macos-26-arm64-Readme.md#xcode) · [KMP 版本兼容表](https://kotlinlang.org/docs/multiplatform/multiplatform-compatibility-guide.html#version-compatibility)
 
 ```sh
 ./gradlew :shared:assembleUPCPocketKitDebugXCFramework

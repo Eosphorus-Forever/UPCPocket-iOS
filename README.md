@@ -31,7 +31,7 @@ iPhone 和 iPad 版提供 **首页 / 课表 / 服务 / 专注** 四个入口。�
 
 ## CI 与 iPad 试装
 
-KMP CI 在 Ubuntu 和 Windows 上编译 common metadata 并运行 JVM 测试。`macos-26` 使用 Xcode 26.0.1 构建 `UPCPocketKit.xcframework`，在 iPad 模拟器中编译 App 并运行 Swift 测试，再生成真机无签名包。 [KMP CI](https://github.com/UPC-Open-Dev/UPCPocket-iOS/actions/workflows/kmp-ci.yml)
+KMP CI 在 Ubuntu 和 Windows 上编译 common metadata 并运行 JVM 测试。`macos-26` 使用 Xcode 26.0.1 构建 `UPCPocketKit.xcframework`、编译模拟器目标并生成真机无签名包。Swift 测试使用 runner 预装的 Xcode 26.2 与 iPad（A16）模拟器。 [KMP CI](https://github.com/UPC-Open-Dev/UPCPocket-iOS/actions/workflows/kmp-ci.yml)
 
 登录 GitHub，在对应成功运行的 **Artifacts** 中下载 `UPCPocket-unsigned`，解压得到 `UPCPocket-unsigned.ipa`。在 Windows 上可用个人 Apple 账号通过 Sideloadly 或 AltStore Classic 签名并安装到 iPad。 [试装步骤](iosApp/README.md#windows-侧载到-ipad)
 
