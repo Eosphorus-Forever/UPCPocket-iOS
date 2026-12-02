@@ -1,0 +1,19 @@
+package com.upcpocket.shared
+
+import com.upcpocket.shared.classroom.FreeClassroomRepository
+import com.upcpocket.shared.network.SchoolHttp
+import com.upcpocket.shared.network.platformHttpClient
+import com.upcpocket.shared.timetable.TimetableRepository
+import com.upcpocket.shared.timetable.platformTimetableCache
+import kotlin.time.Clock
+
+/** Shared repositories for all scenes in the app process. */
+object UpcPocket {
+    private val http by lazy { SchoolHttp(platformHttpClient()) }
+
+    val timetable: TimetableRepository by lazy {
+        TimetableRepository(http, platformTimetableCache(), Clock.System)
+    }
+
+    val classrooms: FreeClassroomRepository by lazy { FreeClassroomRepository(http, Clock.System) }
+}

@@ -1,0 +1,83 @@
+# UPCPocketKit 接入 SwiftUI
+
+## 构建与链接
+
+在 macOS 上使用 JDK 17 或更新的 JDK，并通过 `xcode-select -p` 核对选中的 Xcode。Kotlin 2.3.10 的工具链兼容表列出 Xcode 26.0。 [KMP 版本兼容表](https://kotlinlang.org/docs/multiplatform/multiplatform-compatibility-guide.html#version-compatibility)
+
+```sh
+sh ./gradlew :shared:assembleUPCPocketKitDebugXCFramework
+sh ./gradlew :shared:assembleUPCPocketKitReleaseXCFramework
+```
+
+在 Xcode 的应用 target 中加入 `shared/build/XCFrameworks/debug/UPCPocketKit.xcframework` 或对应的 `release` 产物。该库静态链接，选择 **Do Not Embed**，在 Swift 中使用 `import UPCPocketKit`。同一次构建链接一种配置。导出通过 Kotlin/Native 的 Objective-C 桥接。 [XCFramework 构建](https://kotlinlang.org/docs/multiplatform/multiplatform-build-native-binaries.html) · [Swift 互操作](https://kotlinlang.org/docs/native-objc-interop.html)
+
+```mermaid
+flowchart LR
+    UI[SwiftUI / @MainActor] --> Kit[UPCPocketKit]
+    UI --> Web[独立 WKWebView]
+    Web --> CAS[校方 CAS]
+    Web -->|课表业务 Cookie| Kit
+    Kit -->|Darwin HTTP| App[校方课表和空闲教室]
+    Kit --> Cache[iOS Caches 课表快照]
+```
+
+## 课表登录
+
+1. 由用户发起 `UpcPocket.shared.timetable.beginLogin()`。保留返回的 `TimetableLogin`，每次尝试创建独立的 `WKWebViewConfiguration`，设置 `websiteDataStore = .nonPersistent()`，加载 `loginUrl`。
+2. 在 `WKNavigationDelegate` 中用 `attempt.allowsNavigation(url:)` 判断文档导航，拒绝空 target frame、弹窗及不匹配的 URL，并使用系统默认 TLS 校验。密码和验证步骤均留在校方页面。 [WebKit 临时存储](https://developer.apple.com/documentation/webkit/wkwebsitedatastore/nonpersistent())
+3. 主文档加载完成后，用 `attempt.isLandingPage(url:)` 检查课表落地页。从本次 WebView 的 Cookie store 读取 Cookie，向 `completeLogin(login:landingUrl:cookies:)` 传入精确属于 `app.upc.edu.cn` 的项。每次尝试只开启一个交接请求。 [读取 WebKit Cookie](https://developer.apple.com/documentation/webkit/wkhttpcookiestore/getallcookies(_:))
+4. KMP 以已校验的 Cookie 请求课表索引，只有索引读取且新快照落盘成功时才返回 `TimetableIndex`。收起登录视图并释放独立 WebView。关闭或取消时调用 `cancelLogin(login:)`。已有课表缓存可再次读取，下一次联网同步需要登录。
+
+接入片段使用 Swift async 导入。导航代理应先持有 `TimetableLogin`，再调用 `webView.load`。
+
+```swift
+import UPCPocketKit
+import WebKit
+
+@MainActor
+func completeTimetableLogin(
+    attempt: TimetableLogin, webView: WKWebView
+) async throws -> PocketResult<TimetableIndex>? {
+    guard let landing = webView.url?.absoluteString,
+          attempt.isLandingPage(url: landing) else { return nil }
+
+    let webCookies = await webView.configuration.websiteDataStore.httpCookieStore.allCookies()
+    guard webView.url?.absoluteString == landing, !Task.isCancelled else { return nil }
+
+    let cookies = webCookies.compactMap { cookie -> TimetableWebCookie? in
+        let domain = cookie.domain.hasPrefix(".") ? String(cookie.domain.dropFirst()) : cookie.domain
+        guard domain.lowercased() == "app.upc.edu.cn" else { return nil }
+        return TimetableWebCookie(
+            name: cookie.name, value: cookie.value, domain: cookie.domain, path: cookie.path,
+            expiresAtEpochMillis: cookie.expiresDate.map {
+                Int64($0.timeIntervalSince1970 * 1000)
+            } ?? Int64.max
+        )
+    }
+    return try await UpcPocket.shared.timetable.completeLogin(
+        login: attempt, landingUrl: landing, cookies: cookies
+    )
+}
+```
+
+## 仓库与状态
+
+`PocketResult<T>` 的 `value` 和 `error` 只有一个有值。业务错误使用 `PocketError`，界面可据此呈现状态。Kotlin 枚举通过 Objective-C 以类导入，Swift `switch` 保留 `default`。可在 `@MainActor` 上调用 suspend 方法的 `async throws` 导入或使用生成的 `completionHandler`。Swift Task 取消与 Kotlin 协程取消应分别处理。视图切换时可以忽略已过期的任务结果，身份切换时调用下列明确的会话操作。 [Swift suspend 导入](https://kotlinlang.org/docs/native-objc-interop.html#suspending-functions)
+
+| 仓库方法 | 行为 |
+| --- | --- |
+| `timetable.cachedIndex()`、`cachedWeek(year:term:week:)` | 首屏可直接读取本地快照。`CACHE_MISSING` 表示没有匹配的缓存。 |
+| `timetable.refreshIndex()` | 使用当前会话查询学期索引，保留学期信息一致的已同步周。 |
+| `timetable.syncWeek(year:term:week:)` | 用索引中的学年和学期标识查询所选教学周。成功空周的 `meetings` 为空，且仍有七天 `dates`。 |
+| `timetable.signOut()` | 使当前会话和未完成的登录失效并清除课表缓存。返回 `nil` 表示清除成功。返回 `STORAGE` 时提示重试清除，当前进程会阻止读取此前的课表。 |
+| `classrooms.query(query:)` | 接受 `FreeClassroomQuery`，包含 `Campus`、上海日期、教学楼（全部传 `全部`）和 `1...13` 范围内的节次。返回选楼项、目录和 `availableRooms`。 |
+
+`AUTH_REQUIRED` 表示需要建立新的业务会话，`LOGIN_IN_PROGRESS` 表示登录交接未结束。`SUPERSEDED` 表示该调用所属的会话或尝试已被替换，界面丢弃对应结果。`TIMEOUT`、`NETWORK`、`UPSTREAM` 可提示稍后重试。`PROTOCOL`、`RESPONSE_TOO_LARGE` 表示学校返回无法使用。`INVALID_INPUT` 表示调用参数越界，`STORAGE` 表示本地读写失败。换号或退出时，宿主也应清空页面已持有的个人数据。
+
+课表日期使用上海校园日期的 `yyyy-MM-dd`。`isoWeekday` 周一为 1、周日为 7。`fetchedAtEpochMillis` 是 Unix 毫秒时间戳，缓存里的 `currentWeek` 是当时学校报告的周次。可用 `TimetableBellSchedule.shared.timeForPeriod(period:)` 取得第 1 至 12 节的学校作息。第 13 和 14 节返回 `nil`。Kotlin `Int` 在函数参数中通常导入为 `Int32`，可空 `Int` 和列表中的 `Int` 使用 `KotlinInt`。
+
+## 持久化与验收
+
+iOS 将课表索引和成功周以版本化 JSON 原子写入应用的 `Library/Caches/UPCPocketKit`。缓存可能由系统清理。Cookie 只存在进程内，密码只在官方页面输入。结束进程后可离线读取已缓存课表。原版课表接口缺少用户标识，每次新会话成功时用新索引替换旧快照。JVM 默认使用内存缓存，磁盘缓存测试复用 iOS 使用的共享文件实现。 [Apple 文件目录约定](https://developer.apple.com/documentation/foundation/using-the-file-system-effectively)
+
+Windows 已编译 common metadata、JVM 及三个 iOS target 的 Kotlin/Native 库，并运行了 JVM 上的合成 HTTP 和磁盘缓存测试。macOS 需确认 XCFramework 三个切片、Swift 导入签名，以及真机校园网络中本人账号的正常登录、验证码、Cookie 交接、单周同步和退出。Swift 示例以 Xcode 生成的接口为准。
