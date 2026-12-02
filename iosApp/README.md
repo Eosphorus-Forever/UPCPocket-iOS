@@ -14,13 +14,13 @@ App 支持 iPhone 和 iPad，最低版本为 iOS/iPadOS 17.0。首页、课表�
 
 1. 打开首页和课表，确认首次启动提示暂无缓存。点「登录并同步」，在校方页面用本人校园账号完成登录。切换「周网格」和「日列表」，检查七个日期、节次和课程详情。完整同步的空周显示「本周无课」。
 2. 断网或结束 App 后重新打开。切换已同步周和未同步周，从首页打开今日课程，确认切换历史周时仍按上海校园日期展示。第 13、14 节作息显示「时间待确认」。
-3. 在服务广场搜索空闲教室，选校区、日期和节次并查询。用学校返回的楼栋芯片缩小范围。置顶一个服务，回首页确认出现相同入口。在断网时测试按校区、单位或号码搜索校园通讯录。
+3. 在服务广场搜索空闲教室，选校区、日期和节次并查询。用学校返回的楼栋芯片缩小范围。点服务卡片的图钉置顶，回首页确认出现相同入口。在断网时测试按校区、单位或号码搜索校园通讯录。
 4. 从首页或课表打开「个人日程」，添加有日期的事项与未排期待办，完成后重启检查保留状态。启动一次短专注，切换到其他页或让设备休眠，回到 App 查阅专注结果。
 5. 从首页右上角进入设置，切换常用校区和检查头图。退出登录并清除课表缓存后，确认课程回到无缓存状态，个人日程和专注记录仍可查看。
 
 ## macOS 构建
 
-在装有 Xcode 26.0.1、相容 iOS Simulator runtime 和 JDK 17 或更新版本的 macOS 上运行。首次使用可通过 `brew install xcodegen` 安装 XcodeGen。 [XcodeGen 安装说明](https://github.com/yonaskolb/XcodeGen#installing)
+构建共享框架使用 Xcode 26.0.1 和 JDK 17 或更新版本。首次使用可通过 `brew install xcodegen` 安装 XcodeGen。CI 使用 Xcode 26.2 和 iOS 26.2 平台构建宿主及运行模拟器测试。 [XcodeGen 安装说明](https://github.com/yonaskolb/XcodeGen#installing)
 
 ```sh
 ./gradlew :shared:assembleUPCPocketKitReleaseXCFramework

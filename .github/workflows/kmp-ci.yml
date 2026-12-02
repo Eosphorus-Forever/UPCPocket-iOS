@@ -43,7 +43,7 @@ jobs:
     timeout-minutes: 60
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.0.1.app/Contents/Developer
-      SIMULATOR_DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
+      APP_DEVELOPER_DIR: /Applications/Xcode_26.2.app/Contents/Developer
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -98,14 +98,12 @@ jobs:
           mkdir -p iosApp/Frameworks
           ditto shared/build/XCFrameworks/release/UPCPocketKit.xcframework iosApp/Frameworks/UPCPocketKit.xcframework
           (cd iosApp && xcodegen generate)
-      - name: Compile the app and tests for iOS Simulator
-        run: |
-          xcodebuild build-for-testing -project iosApp/UPCPocket.xcodeproj -scheme UPCPocket -sdk iphonesimulator \
-            -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/UPCPocketDerivedData" \
-            ARCHS=arm64
       - name: Build and verify unsigned IPA
+        env:
+          DEVELOPER_DIR: ${{ env.APP_DEVELOPER_DIR }}
         run: |
           set -euo pipefail
+          xcodebuild -version
           xcodebuild build -project iosApp/UPCPocket.xcodeproj -scheme UPCPocket \
             -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
             -derivedDataPath "$RUNNER_TEMP/UPCPocketDerivedData" \
@@ -134,10 +132,10 @@ jobs:
           retention-days: 30
       - name: Boot the preinstalled iPad simulator
         timeout-minutes: 10
+        env:
+          DEVELOPER_DIR: ${{ env.APP_DEVELOPER_DIR }}
         run: |
           set -euo pipefail
-          export DEVELOPER_DIR="$SIMULATOR_DEVELOPER_DIR"
-          xcodebuild -version
           simulator_id=$(xcrun simctl list devices available --json | python3 -c '
           import json
           import sys
@@ -152,10 +150,11 @@ jobs:
           echo "Booting iPad (A16) $simulator_id"
           xcrun simctl bootstatus "$simulator_id" -b
           echo "IPAD_SIMULATOR_ID=$simulator_id" >> "$GITHUB_ENV"
-      - name: Run Swift tests on iPad
+      - name: Build and run Swift tests on iPad
         timeout-minutes: 20
+        env:
+          DEVELOPER_DIR: ${{ env.APP_DEVELOPER_DIR }}
         run: |
-          export DEVELOPER_DIR="$SIMULATOR_DEVELOPER_DIR"
           xcodebuild test -project iosApp/UPCPocket.xcodeproj -scheme UPCPocket \
             -destination "platform=iOS Simulator,id=$IPAD_SIMULATOR_ID" \
             -derivedDataPath "$RUNNER_TEMP/UPCPocketSimulatorDerivedData" -parallel-testing-enabled NO
