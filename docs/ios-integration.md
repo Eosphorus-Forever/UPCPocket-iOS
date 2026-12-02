@@ -93,6 +93,8 @@ func completeTimetableLogin(
 | `timetable.syncWeek(year:term:week:)` | 用索引中的学年和学期标识查询所选教学周。成功空周的 `meetings` 为空，且仍有七天 `dates`。 |
 | `timetable.signOut()` | 使当前会话和未完成的登录失效并清除课表缓存。返回 `nil` 表示清除成功。返回 `STORAGE` 时提示重试清除，当前进程会阻止读取此前的课表。 |
 | `classrooms.query(query:)` | 接受 `FreeClassroomQuery`，包含 `Campus`、上海日期、教学楼（全部传 `全部`）和 `1...13` 范围内的节次。返回选楼项、目录和 `availableRooms`。 |
+| `UpcPocket.shared.power.cached()`、`save(building:room:kwh:)`、`clear()` | 读取、提交或清除手工记录。楼号、房间号、读数和 Unix 毫秒记录时间一起原子保存，`CACHE_MISSING` 表示尚无记录。 |
+| `UpcPocket.shared.power.estimate(amount:unitPrice:)` | 以元和元/度的十进制字符串计算预计电量，分别支持两位和四位小数，结果按四舍五入保留两位小数。无效金额或无效、为零的单价返回 `INVALID_INPUT`。 |
 | `CampusDirectory.companion.parse(raw:)` | 校验办公通讯录的 UTF-8 JSON，成功返回可查询的目录，资源损坏或不符合格式时返回 `nil`。 |
 | `directory.search(campus:keyword:)` | 校区使用 `tdw` 或 `gzk`。空搜索词列出校区办公窗口，关键词匹配单位、窗口名称、地址、号码与别名。 |
 
@@ -102,12 +104,33 @@ func completeTimetableLogin(
 
 ## 校园通讯录与服务入口
 
-XcodeGen 将 `DirectoryData.json` 加入 App bundle。SwiftUI 从 bundle 加载该资源，KMP 负责解析、校验和筛选。资料只收录学校公开的办公电话、办事地点和官网来源，离线可用。服务广场的空闲教室和校园通讯录走原生页面，官网条目通过系统内置浏览页交接。唐岛湾电费沿用校方微信授权入口，古镇口由独立官网处理，TLS 校验由系统执行。 [SwiftUI 通讯录](../iosApp/Sources/DirectoryView.swift) · [KMP 目录](../shared/src/commonMain/kotlin/com/upcpocket/shared/directory/CampusDirectory.kt) · [资料许可](../iosApp/Sources/DirectoryLicense.txt)
+XcodeGen 将 `DirectoryData.json` 加入 App bundle。SwiftUI 从 bundle 加载该资源，KMP 负责解析、校验和筛选。资料只收录学校公开的办公电话、办事地点和官网来源，离线可用。空闲教室、校园通讯录和地图使用原生页面，官网条目通过系统内置浏览页交接。 [SwiftUI 通讯录](../iosApp/Sources/DirectoryView.swift) · [KMP 目录](../shared/src/commonMain/kotlin/com/upcpocket/shared/directory/CampusDirectory.kt) · [资料许可](../iosApp/Sources/DirectoryLicense.txt)
+
+## 宿舍电量
+
+唐岛湾使用校方原始入口。本人按网页提示在微信完成授权，房间选择和读数查询由校方页面处理。可通过系统分享菜单将校方链接发到微信打开。KMP 的 `PowerRepository` 在 `Library/Application Support/UPCPocketKit` 保存最新一条手工记录，读数为非负十进制字符串，最多三位小数。保存时校验楼号和房号，读写失败返回 `STORAGE`。估算只使用本人输入的金额和单价。古镇口入口继续由独立校方页面处理。 [SwiftUI 电量页](../iosApp/Sources/PowerView.swift) · [KMP 仓库](../shared/src/commonMain/kotlin/com/upcpocket/shared/power/PowerRepository.kt)
+
+XcodeGen 从 `project.yml` 生成 `Info.plist`。ATS 的 HTTP 例外仅限 `dfcz.upc.edu.cn`，其他域名使用系统默认策略。CI 检查 IPA 中实际生成的 `NSExceptionDomains`。 [App 工程配置](../iosApp/project.yml) · [Apple ATS 域名例外](https://developer.apple.com/documentation/bundleresources/information-property-list/nsapptransportsecurity/nsexceptiondomains)
+
+## 校园地图
+
+XcodeGen 将 `CampusMapResources/` 加入 App bundle。SwiftUI 加载其中的 `campus_map.json`，绘制底图和路线，并在用户点按后请求一次系统前台位置。地点检索和路线规划均在 KMP 本机完成。 [SwiftUI 地图页](../iosApp/Sources/CampusMapView.swift) · [KMP 地图](../shared/src/commonMain/kotlin/com/upcpocket/shared/campusmap/CampusMap.kt) · [定位用途配置](../iosApp/project.yml)
+
+| 方法 | 行为 |
+| --- | --- |
+| `CampusMap.companion.parse(raw:)` | 校验两校区的地图资源。无效 JSON 或无效路网返回 `PROTOCOL`。 |
+| `map.search(campus:query:)` | 校区为 `tdw` 或 `gzk`。按名称、别名、类别和片区检索带坐标地点，空关键词返回空列表。 |
+| `map.routePlaces(campus:startPlaceId:startPoint:endPlaceId:bike:)` | 起点传地点 ID 或 `MapPoint(lon:lat:)`，二选一。终点传地点 ID。坐标使用经纬度，路线优先采用可接路的已核对入口。 |
+| `map.route(campus:start:end:bike:)` | 起点与终点均传经纬度，返回有向路网中的步行或骑行路线。 |
+
+`MapRoute` 提供路径坐标、距离（米）、预计耗时（秒）和可用的终点入口名称。骑行路线可沿已有步道走到可骑路段，`bikeFromIndex` 标记上车位置，`walkFromIndex` 标记下车转步行的位置。索引从零开始，`-1` 表示该段不存在。路由参数无效返回 `INVALID_INPUT`，地点缺少接路或路网不连通返回 `CACHE_MISSING`，骑行失败时界面提供步行选项。
+
+地图数据以 ODbL 1.0 分发。随包数据、来源记录和完整许可在同一目录，地图页显示 OpenStreetMap 署名。唐岛湾楼门实际开放情况和古镇口西区路网覆盖仍按现场情况判断。 [地图数据与许可](../iosApp/Sources/CampusMapResources/) · [OpenStreetMap 许可](https://www.openstreetmap.org/copyright)
 
 ## 持久化与验收
 
 iOS 将课表索引和成功周以版本化 JSON 原子写入应用的 `Library/Caches/UPCPocketKit`。缓存可能由系统清理。Cookie 只存在进程内，密码只在官方页面输入。结束进程后可离线读取已缓存课表。原版课表接口缺少用户标识，每次新会话成功时用新索引替换旧快照。JVM 默认使用内存缓存，磁盘缓存测试复用 iOS 使用的共享文件实现。 [Apple 文件目录约定](https://developer.apple.com/documentation/foundation/using-the-file-system-effectively)
 
-SwiftUI 使用本机持久化保存置顶服务、视图偏好、个人日程和专注记录。番茄钟保存截止时间或暂停余量，前台恢复时核对是否完成，以截止时间记录专注归属日。课程、日程和专注均使用上海校园日期。退出课表账号只清理课表会话与课程缓存。 [本机日程与专注](../iosApp/Sources/PlannerModel.swift)
+SwiftUI 使用本机持久化保存置顶服务、外观、视图偏好、个人日程和专注记录。`AppearanceModel` 通过 SwiftUI 环境传播显示模式、材质和配色。番茄钟保存截止时间或暂停余量，前台恢复时核对是否完成，以截止时间记录专注归属日。课程、日程和专注均使用上海校园日期。退出课表账号只清理课表会话与课程缓存。 [外观设置](../iosApp/Sources/AppearanceModel.swift) · [本机日程与专注](../iosApp/Sources/PlannerModel.swift)
 
 Ubuntu 和 Windows CI 运行 common metadata 编译和 JVM 测试。macOS CI 构建框架，检查架构切片和 iOS 15.0 的 Swift 导入，生成 App 工程并在 iPad 模拟器上运行 Swift 单元测试。真机由 CI 生成无签名 IPA。用本人账号签名安装后，在校园网络中核验登录、验证码、Cookie 交接、单周同步及退出。 [iPad 试跑](../iosApp/README.md#windows-侧载到-ipad)

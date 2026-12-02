@@ -3,6 +3,8 @@ package com.upcpocket.shared
 import com.upcpocket.shared.classroom.FreeClassroomRepository
 import com.upcpocket.shared.network.SchoolHttp
 import com.upcpocket.shared.network.platformHttpClient
+import com.upcpocket.shared.power.PowerRepository
+import com.upcpocket.shared.power.platformPowerRepository
 import com.upcpocket.shared.timetable.TimetableRepository
 import com.upcpocket.shared.timetable.platformTimetableCache
 import kotlin.time.Clock
@@ -16,4 +18,6 @@ object UpcPocket {
     }
 
     val classrooms: FreeClassroomRepository by lazy { FreeClassroomRepository(http, Clock.System) }
+
+    val power: PowerRepository by lazy { platformPowerRepository() }
 }

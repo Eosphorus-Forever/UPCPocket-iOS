@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct FocusView: View {
+    @Environment(\.appearance) private var appearance
     let model: LocalPlanner
     @Environment(\.scenePhase) private var scenePhase
     @State private var phase: FocusPhase = .work
@@ -17,7 +18,8 @@ struct FocusView: View {
                         VStack(alignment: .leading, spacing: 14) {
                             if let timer = model.timer {
                                 let seconds = model.remaining(now: context.date)
-                                dial(label: timer.phase.label, seconds: seconds, total: timer.minutes * 60, color: timer.phase == .work ? .orange : .teal)
+                                dial(label: timer.phase.label, seconds: seconds, total: timer.minutes * 60,
+                                     color: timer.phase == .work ? appearance.accent.color : .teal)
                                 HStack {
                                     if timer.pausedSeconds != nil {
                                         Button("继续") { model.resume() }.buttonStyle(.borderedProminent)
@@ -29,12 +31,12 @@ struct FocusView: View {
                             } else {
                                 let seconds = (phase == .work ? workMinutes : restMinutes) * 60
                                 dial(label: phase.label, seconds: seconds, total: seconds,
-                                     color: phase == .work ? .orange : .teal)
+                                     color: phase == .work ? appearance.accent.color : .teal)
                                 if let completed = model.completedPhase {
                                     Label(completed == .work ? "专注完成，已保存记录" : "休息结束",
                                           systemImage: "checkmark.circle.fill")
                                         .font(.subheadline.weight(.medium))
-                                        .foregroundStyle(PocketStyle.accent)
+                                        .foregroundStyle(appearance.accent.color)
                                 }
                                 Picker("计时类型", selection: $phase) {
                                     ForEach(FocusPhase.allCases, id: \.self) { Text($0.label).tag($0) }

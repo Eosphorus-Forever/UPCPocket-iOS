@@ -7,10 +7,14 @@ struct UPCPocketApp: App {
     @State private var classrooms = ClassroomModel(service: SchoolKitService())
     @State private var services = ServiceDirectory()
     @State private var planner = LocalPlanner()
+    @State private var power = PowerModel()
+    @State private var appearance = AppearanceModel()
 
     var body: some Scene {
         WindowGroup {
-            CampusRootView(timetable: timetable, classrooms: classrooms, services: services, planner: planner)
+            CampusRootView(timetable: timetable, classrooms: classrooms, services: services, planner: planner, power: power)
+                .environment(\.appearance, appearance)
+                .preferredColorScheme(appearance.mode.colorScheme)
         }
     }
 }
@@ -49,14 +53,16 @@ enum CampusDestination: String, CaseIterable, Identifiable {
 }
 
 private enum CampusPage: Hashable {
-    case settings, classrooms, directory
+    case settings, classrooms, directory, campusMap, power(URL)
 }
 
 struct CampusRootView: View {
+    @Environment(\.appearance) private var appearance
     let timetable: TimetableModel
     let classrooms: ClassroomModel
     let services: ServiceDirectory
     let planner: LocalPlanner
+    let power: PowerModel
 
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.scenePhase) private var scenePhase
@@ -86,8 +92,9 @@ struct CampusRootView: View {
             }
         }
         .background { OfficialBrowserAnchor(presenter: browser).frame(width: 0, height: 0).accessibilityHidden(true) }
-        .tint(PocketStyle.accent)
+        .tint(appearance.accent.color)
         .task { await timetable.restore() }
+        .task { await power.restore() }
         .task(id: planner.timer?.deadline) {
             guard let deadline = planner.timer?.deadline else { return }
             let delay = deadline.timeIntervalSinceNow
@@ -118,6 +125,10 @@ struct CampusRootView: View {
                         ClassroomView(model: classrooms)
                     case .directory:
                         DirectoryView(preferredCampus: classrooms.preferredCampus)
+                    case .campusMap:
+                        CampusMapView(preferredCampus: classrooms.preferredCampus)
+                    case .power(let portal):
+                        PowerView(model: power, officialURL: portal) { browser.open(portal) }
                     }
                 }
         }
@@ -133,7 +144,7 @@ struct CampusRootView: View {
     private func screen(_ item: CampusDestination) -> some View {
         switch item {
         case .home:
-            HomeView(timetable: timetable, classrooms: classrooms, planner: planner, services: services,
+            HomeView(timetable: timetable, classrooms: classrooms, planner: planner, services: services, power: power,
                      navigate: select, openSettings: { path.append(.settings) }, openService: openService,
                      openClassrooms: { path.append(.classrooms) }, openDirectory: { path.append(.directory) })
         case .timetable:
@@ -157,6 +168,10 @@ struct CampusRootView: View {
             path.append(.classrooms)
         case .directory:
             path.append(.directory)
+        case .campusMap:
+            path.append(.campusMap)
+        case .power(let portal):
+            path.append(.power(portal))
         case .web(let url):
             browser.open(url)
         }
@@ -164,6 +179,7 @@ struct CampusRootView: View {
 }
 
 private struct CampusSidebar: View {
+    @Environment(\.appearance) private var appearance
     let selection: CampusDestination
     let select: (CampusDestination) -> Void
 
@@ -181,10 +197,10 @@ private struct CampusSidebar: View {
                 } label: {
                     Label(item.title, systemImage: selected ? item.selectedIcon : item.icon)
                         .font(.body.weight(selected ? .semibold : .medium))
-                        .foregroundStyle(selected ? PocketStyle.accent : Color.primary)
+                        .foregroundStyle(selected ? appearance.accent.color : Color.primary)
                         .padding(.horizontal, 12)
                         .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
-                        .background(selected ? PocketStyle.accent.opacity(0.16) : .clear,
+                        .background(selected ? appearance.accent.color.opacity(0.16) : .clear,
                                     in: RoundedRectangle(cornerRadius: 13))
                         .contentShape(Rectangle())
                 }
@@ -202,6 +218,7 @@ private struct CampusSidebar: View {
 }
 
 private struct CampusTabBar: View {
+    @Environment(\.appearance) private var appearance
     let selection: CampusDestination
     let select: (CampusDestination) -> Void
 
@@ -226,7 +243,7 @@ private struct CampusTabBar: View {
                     .foregroundStyle(selected ? .white : Color.secondary)
                     .padding(.vertical, 6)
                     .frame(maxWidth: .infinity, minHeight: 46)
-                    .background(selected ? PocketStyle.selection : .clear, in: Capsule())
+                    .background(selected ? appearance.accent.selection : .clear, in: Capsule())
                     .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
@@ -236,7 +253,7 @@ private struct CampusTabBar: View {
         .padding(5)
         .frame(maxWidth: 480)
         .background {
-            if reduceTransparency {
+            if !appearance.surface.usesTransparency(reduceTransparency: reduceTransparency) {
                 Capsule().fill(PocketStyle.card)
             } else {
                 Capsule().fill(.regularMaterial)
