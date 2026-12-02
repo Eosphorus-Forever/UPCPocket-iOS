@@ -3,7 +3,7 @@ import Observation
 import SafariServices
 
 enum CampusServiceRoute {
-    case classrooms, directory, campusMap, power(URL), web(URL)
+    case classrooms, directory, campusMap, floorPlan, sportsVenue(SportsVenue), power(URL), web(URL)
 }
 
 enum ServiceCategory: String, CaseIterable, Identifiable {
@@ -20,6 +20,7 @@ struct CampusService: Identifiable {
     let route: CampusServiceRoute
     let category: ServiceCategory
     var isOfficial = false
+    var canPin = true
 }
 
 @MainActor @Observable
@@ -36,12 +37,12 @@ final class ServiceDirectory {
     }
 
     var pinned: [CampusService] {
-        pinnedIDs.compactMap { id in services.first { $0.id == id } }
+        pinnedIDs.compactMap { id in services.first { $0.id == id && $0.canPin } }
     }
 
     func isPinned(_ service: CampusService) -> Bool { pinnedIDs.contains(service.id) }
     func togglePin(_ service: CampusService) {
-        guard services.contains(where: { $0.id == service.id }) else { return }
+        guard services.contains(where: { $0.id == service.id && $0.canPin }) else { return }
         if isPinned(service) { pinnedIDs.removeAll { $0 == service.id } }
         else { pinnedIDs.append(service.id) }
         defaults.set(pinnedIDs, forKey: Self.key)
@@ -61,10 +62,13 @@ final class ServiceDirectory {
     private static let catalog: [CampusService] = [
         CampusService(id: "classrooms", title: "空闲教室", subtitle: "两校区 · 校园网查询", icon: "door.left.hand.open", tint: .teal, route: .classrooms, category: .study),
         CampusService(id: "campusmap", title: "校园地图", subtitle: "两校区 · 离线步行与骑行路线", icon: "map", tint: .indigo, route: .campusMap, category: .study),
-        CampusService(id: "directory", title: "校园通讯录", subtitle: "查询公开办公电话", icon: "phone.badge.waveform", tint: .teal, route: .directory, category: .campus),
+        CampusService(id: "floorplan", title: "卓越楼平面图", subtitle: "古镇口 A、B 栋 · 离线楼层图与房号搜索", icon: "square.split.2x2", tint: .indigo, route: .floorPlan, category: .study),
+        CampusService(id: "directory", title: "校园通讯录", subtitle: "公开办公电话与教师名录", icon: "phone.badge.waveform", tint: .teal, route: .directory, category: .campus),
         CampusService(id: "power", title: "唐岛湾电量", subtitle: "宿舍电量 · 校方查询与本机记录", icon: "bolt.fill", tint: .orange,
                       route: .power(URL(string: "http://dfcz.upc.edu.cn/ShiYou/Default.aspx")!), category: .life),
         web("campuscard", "校园卡", "官方网页 · 学校登录", "creditcard", .life, "https://mb-xyk.upc.edu.cn/berserker-auth/cas/redirect/wislearn?targetUrl=https%3A%2F%2Fmb-xyk.upc.edu.cn%2Fplat%2F%3Fname%3DloginTransit"),
+        CampusService(id: "gym", title: SportsVenue.gym.title, subtitle: "学校微信公众号", icon: "sportscourt", tint: .orange, route: .sportsVenue(.gym), category: .life, isOfficial: true, canPin: false),
+        CampusService(id: "pool", title: SportsVenue.pool.title, subtitle: "唐岛湾 · 学校微信公众号", icon: "figure.pool.swim", tint: .cyan, route: .sportsVenue(.pool), category: .life, isOfficial: true, canPin: false),
         web("library", "图书馆座位系统", "唐岛湾 · 学校登录", "books.vertical", .study, "https://libspace.upc.edu.cn/libseat/"),
         web("calendar", "校历", "教务处 · 学年安排", "calendar", .study, "https://jwc.upc.edu.cn/603/list.htm"),
         web("academic", "教务系统", "官方网页 · 学校登录", "graduationcap", .campus, "https://jwxt.upc.edu.cn/jsxsd/framework/xsMainV.htmlx"),
@@ -140,14 +144,16 @@ struct ServicesView: View {
                                             Spacer(minLength: 0)
                                         }.contentShape(Rectangle())
                                     }.buttonStyle(.plain)
-                                    Button { directory.togglePin(service) } label: {
-                                        Image(systemName: directory.isPinned(service) ? "pin.fill" : "pin")
-                                            .frame(width: 44, height: 44)
+                                    if service.canPin {
+                                        Button { directory.togglePin(service) } label: {
+                                            Image(systemName: directory.isPinned(service) ? "pin.fill" : "pin")
+                                                .frame(width: 44, height: 44)
+                                        }
+                                        .buttonStyle(.plain)
+                                        .foregroundStyle(appearance.accent.color)
+                                        .accessibilityLabel("\(directory.isPinned(service) ? "取消置顶" : "置顶")\(service.title)")
+                                        .accessibilityAddTraits(directory.isPinned(service) ? .isSelected : [])
                                     }
-                                    .buttonStyle(.plain)
-                                    .foregroundStyle(appearance.accent.color)
-                                    .accessibilityLabel("\(directory.isPinned(service) ? "取消置顶" : "置顶")\(service.title)")
-                                    .accessibilityAddTraits(directory.isPinned(service) ? .isSelected : [])
                                 }
                             }
                         }
