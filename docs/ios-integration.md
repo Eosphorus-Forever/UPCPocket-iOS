@@ -1,15 +1,36 @@
 # UPCPocketKit 接入 SwiftUI
 
-## 构建与链接
+`shared/` 由 KMP 侧维护，使用根目录的 Gradle Wrapper 和版本目录构建 `UPCPocketKit`。SwiftUI 源码和 Xcode 工程位于 [`iosApp/`](../iosApp/README.md)，由 SwiftUI 侧维护。
 
-在 macOS 上使用 JDK 17 或更新的 JDK，并通过 `xcode-select -p` 核对选中的 Xcode。Kotlin 2.3.10 的工具链兼容表列出 Xcode 26.0。 [KMP 版本兼容表](https://kotlinlang.org/docs/multiplatform/multiplatform-compatibility-guide.html#version-compatibility)
+## 从 GitHub Actions 获取框架
+
+1. 登录 GitHub，在 [KMP CI](https://github.com/UPC-Open-Dev/UPCPocket-iOS/actions/workflows/kmp-ci.yml) 中选中对应提交的成功运行。工作流在 `main` 推送、面向 `main` 的 PR 或手动触发时运行。
+2. 在运行概要的 **Artifacts** 中下载 `UPCPocketKit-xcframework`。产物保存 30 天。解开下载的 ZIP，得到保留框架目录结构和文件权限的 `UPCPocketKit.xcframework.tar.gz`。 [GitHub 下载步骤](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts)
+3. 在仓库根目录解包，将 `UPCPocketKit.xcframework` 放入 `iosApp/Frameworks/`。更新产物时，先将上一个框架目录移出 `Frameworks/`，再解包新版本。
 
 ```sh
-sh ./gradlew :shared:assembleUPCPocketKitDebugXCFramework
-sh ./gradlew :shared:assembleUPCPocketKitReleaseXCFramework
+mkdir -p iosApp/Frameworks
+tar -xzf ~/Downloads/UPCPocketKit-xcframework/UPCPocketKit.xcframework.tar.gz -C iosApp/Frameworks
 ```
 
-在 Xcode 的应用 target 中加入 `shared/build/XCFrameworks/debug/UPCPocketKit.xcframework` 或对应的 `release` 产物。该库静态链接，选择 **Do Not Embed**，在 Swift 中使用 `import UPCPocketKit`。同一次构建链接一种配置。导出通过 Kotlin/Native 的 Objective-C 桥接。 [XCFramework 构建](https://kotlinlang.org/docs/multiplatform/multiplatform-build-native-binaries.html) · [Swift 互操作](https://kotlinlang.org/docs/native-objc-interop.html)
+如解压到其他目录，将命令中的归档路径改为实际位置。CI 的 Release 框架可用于宿主联调，包含 ARM64 真机切片和 ARM64、x86_64 模拟器切片。
+
+## macOS 本地构建
+
+在 macOS 上使用 JDK 17 或更新的 JDK，并通过 `xcodebuild -version` 核对 Xcode。CI 使用 `macos-26` 上的 Xcode 26.0.1（iOS 26.0 SDK），与 Kotlin 2.3.10 的 Xcode 兼容版本一致。 [CI 镜像](https://github.com/actions/runner-images/blob/main/images/macos/macos-26-arm64-Readme.md#xcode) · [KMP 版本兼容表](https://kotlinlang.org/docs/multiplatform/multiplatform-compatibility-guide.html#version-compatibility)
+
+```sh
+./gradlew :shared:assembleUPCPocketKitDebugXCFramework
+./gradlew :shared:assembleUPCPocketKitReleaseXCFramework
+```
+
+产物位于 `shared/build/XCFrameworks/debug/` 或 `shared/build/XCFrameworks/release/`。
+
+## 链接与最低系统版本
+
+在 Xcode 的应用 target 中加入 `iosApp/Frameworks/UPCPocketKit.xcframework` 或本地构建的框架。静态链接时选择 **Do Not Embed**，在 Swift 中使用 `import UPCPocketKit`。同一次构建链接一种配置。导出通过 Kotlin/Native 的 Objective-C 桥接。 [XCFramework 构建](https://kotlinlang.org/docs/multiplatform/multiplatform-build-native-binaries.html) · [Swift 互操作](https://kotlinlang.org/docs/native-objc-interop.html)
+
+当前固定 Kotlin 2.3.10 和 Ktor Darwin 3.4.1。Kotlin/Native 2.3.10 内置的 iOS 下限是 14.0，`shared/build.gradle.kts` 将框架下限显式设为 **iOS 15.0**，与 Xcode 26.0.1 支持的部署范围一致。在 `iosApp` 的应用 target 中把 `iOS Deployment Target` 设为 15.0 或更高。SwiftUI 侧可按所用系统 API 选 15、16 或 17。提高下限后，运行更早版本 iOS 的设备无法安装该应用。 [Kotlin/Native 2.3.10 配置](https://github.com/JetBrains/kotlin/blob/v2.3.10/kotlin-native/konan/konan.properties) · [Xcode 系统要求](https://developer.apple.com/xcode/system-requirements/)
 
 ```mermaid
 flowchart LR
@@ -80,4 +101,4 @@ func completeTimetableLogin(
 
 iOS 将课表索引和成功周以版本化 JSON 原子写入应用的 `Library/Caches/UPCPocketKit`。缓存可能由系统清理。Cookie 只存在进程内，密码只在官方页面输入。结束进程后可离线读取已缓存课表。原版课表接口缺少用户标识，每次新会话成功时用新索引替换旧快照。JVM 默认使用内存缓存，磁盘缓存测试复用 iOS 使用的共享文件实现。 [Apple 文件目录约定](https://developer.apple.com/documentation/foundation/using-the-file-system-effectively)
 
-Windows 已编译 common metadata、JVM 及三个 iOS target 的 Kotlin/Native 库，并运行了 JVM 上的合成 HTTP 和磁盘缓存测试。macOS 需确认 XCFramework 三个切片、Swift 导入签名，以及真机校园网络中本人账号的正常登录、验证码、Cookie 交接、单周同步和退出。Swift 示例以 Xcode 生成的接口为准。
+Ubuntu 和 Windows CI 运行 common metadata 编译和 JVM 测试。macOS CI 构建框架、检查三个架构切片并编译一段 Swift 导入代码。接入宿主后，在真机校园网络中核验本人账号的登录、验证码、Cookie 交接、单周同步和退出。Swift 示例以 Xcode 生成的接口为准。

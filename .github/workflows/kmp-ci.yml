@@ -1,0 +1,91 @@
+name: KMP CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  kmp:
+    name: KMP (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            wrapper: ./gradlew
+          - os: windows-2025
+            wrapper: .\gradlew.bat
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-provider: basic
+      - name: Compile shared metadata and run JVM tests
+        run: ${{ matrix.wrapper }} :shared:compileCommonMainKotlinMetadata :shared:jvmTest --no-daemon
+
+  xcframework:
+    name: iOS XCFramework
+    runs-on: macos-26
+    timeout-minutes: 30
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.0.1.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          cache-provider: basic
+      - name: Check Xcode and iOS SDKs
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          xcrun --sdk iphonesimulator --show-sdk-version
+      - name: Build release XCFramework
+        run: ./gradlew :shared:assembleUPCPocketKitReleaseXCFramework --no-daemon -Dorg.gradle.jvmargs=-Xmx3g
+      - name: Verify the slices and Swift import
+        run: |
+          framework=shared/build/XCFrameworks/release/UPCPocketKit.xcframework
+          simulator_slice="$framework/ios-arm64_x86_64-simulator"
+          xcrun lipo "$framework/ios-arm64/UPCPocketKit.framework/UPCPocketKit" -verify_arch arm64
+          xcrun lipo "$simulator_slice/UPCPocketKit.framework/UPCPocketKit" -verify_arch arm64 x86_64
+
+          smoke_test="$RUNNER_TEMP/UPCPocketKitImport.swift"
+          cat > "$smoke_test" <<'SWIFT'
+          import UPCPocketKit
+
+          let timetable: TimetableRepository = UpcPocket.shared.timetable
+          let classrooms: FreeClassroomRepository = UpcPocket.shared.classrooms
+          SWIFT
+          xcrun --sdk iphonesimulator swiftc -typecheck -target arm64-apple-ios15.0-simulator \
+            -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" -F "$simulator_slice" "$smoke_test"
+      - name: Package XCFramework
+        run: |
+          tar -czf "$RUNNER_TEMP/UPCPocketKit.xcframework.tar.gz" \
+            -C shared/build/XCFrameworks/release UPCPocketKit.xcframework
+      - name: Upload XCFramework
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: UPCPocketKit-xcframework
+          path: ${{ runner.temp }}/UPCPocketKit.xcframework.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30

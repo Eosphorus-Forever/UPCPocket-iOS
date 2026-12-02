@@ -14,9 +14,10 @@
 | --- | --- |
 | Gradle、依赖、目标和构建 | [README](README.md)、[模块配置](shared/build.gradle.kts)、[版本目录](gradle/libs.versions.toml) |
 | KMP 业务、网络、认证或缓存 | [共享实现](shared/src/commonMain/kotlin/com/upcpocket/shared)、[公共测试](shared/src/commonTest)、[Android 原版调查](docs/android-reference.md) |
-| SwiftUI 交接和导出 | [iOS 接入契约](docs/ios-integration.md)、[iOS 平台实现](shared/src/iosMain) |
+| SwiftUI 交接和导出 | [iOS 接入契约](docs/ios-integration.md)、[iOS 宿主目录](iosApp/README.md)、[iOS 平台实现](shared/src/iosMain) |
+| CI 与 XCFramework 交付 | [KMP CI 工作流](.github/workflows/kmp-ci.yml)、[Artifact 接入](docs/ios-integration.md#从-github-actions-获取框架) |
 
-`shared` 负责可复用的业务、网络、会话和存储逻辑。SwiftUI 宿主负责视图和 WebKit 等系统交互。变更共享公开接口、错误或缓存语义时，核对调用方并更新接入契约。Android 参考仓库只读查阅，凭据、业务 Cookie、个人响应以及本机配置留在仓库外。
+`shared/` 负责可复用的业务、网络、会话和存储逻辑。`iosApp/` 放置 SwiftUI 宿主工程，负责视图和 WebKit 等系统交互。变更共享公开接口、错误或缓存语义时，核对调用方并更新接入契约。Android 参考仓库只读查阅，凭据、业务 Cookie、个人响应以及本机配置留在仓库外。
 
 ## 设计与验证
 

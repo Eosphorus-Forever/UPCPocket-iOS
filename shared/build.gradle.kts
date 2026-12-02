@@ -20,6 +20,7 @@ kotlin {
             baseName = frameworkName
             isStatic = true
             binaryOption("bundleId", "com.upcpocket.shared.UPCPocketKit")
+            freeCompilerArgs += "-Xoverride-konan-properties=minVersion.ios=15.0"
             xcframework.add(this)
         }
     }
