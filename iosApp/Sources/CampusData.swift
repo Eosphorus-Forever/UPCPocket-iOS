@@ -57,8 +57,10 @@ enum CampusClock {
 }
 
 enum WeekLayout {
+    static let periods = 1...14
+
     static func usesColumns(width: CGFloat, accessibilitySize: Bool) -> Bool {
-        width >= 820 && !accessibilitySize
+        width >= 560 && !accessibilitySize
     }
 }
 
@@ -101,21 +103,24 @@ struct SchoolIndex {
         return (1...term.totalWeeks).contains(selection.number)
     }
 
-    func suggestedWeek(on day: String) -> WeekSelection? {
-        let current = currentTerm.flatMap(term)
-        if let current, let week = current.week(on: day) {
+    func activeWeek(on day: String) -> WeekSelection? {
+        if let current = currentTerm.flatMap(term), let week = current.week(on: day) {
             return WeekSelection(term: current.id, number: week)
         }
-        let recentFirst = terms.sorted { $0.startDate > $1.startDate }
-        for term in recentFirst {
+        for term in terms.sorted(by: { $0.startDate > $1.startDate }) {
             if let week = term.week(on: day) {
                 return WeekSelection(term: term.id, number: week)
             }
         }
-        if let current {
+        return nil
+    }
+
+    func suggestedWeek(on day: String) -> WeekSelection? {
+        if let active = activeWeek(on: day) { return active }
+        if let current = currentTerm.flatMap(term) {
             return WeekSelection(term: current.id, number: reportedWeek ?? 1)
         }
-        return recentFirst.first.map { WeekSelection(term: $0.id, number: 1) }
+        return terms.max(by: { $0.startDate < $1.startDate }).map { WeekSelection(term: $0.id, number: 1) }
     }
 }
 
@@ -158,8 +163,11 @@ struct BellTime: Equatable {
     let startsAt: String
     let endsAt: String
 
-    var startMinute: Int? {
-        let components = startsAt.split(separator: ":")
+    var startMinute: Int? { minute(startsAt) }
+    var endMinute: Int? { minute(endsAt) }
+
+    private func minute(_ time: String) -> Int? {
+        let components = time.split(separator: ":")
         guard components.count == 2,
               let hour = Int(components[0]), (0..<24).contains(hour),
               let minute = Int(components[1]), (0..<60).contains(minute) else { return nil }

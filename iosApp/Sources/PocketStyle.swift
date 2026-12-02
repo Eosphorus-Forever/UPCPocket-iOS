@@ -2,14 +2,37 @@ import SwiftUI
 import UIKit
 
 enum PocketStyle {
-    static let background = Color(uiColor: .systemGroupedBackground)
-    static let card = Color(uiColor: .secondarySystemGroupedBackground)
+    static let background = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(red: 0.07, green: 0.10, blue: 0.15, alpha: 1)
+            : UIColor(red: 0.94, green: 0.97, blue: 0.99, alpha: 1)
+    })
+    static let card = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(red: 0.13, green: 0.18, blue: 0.24, alpha: 1)
+            : .white
+    })
     static let accent = Color(uiColor: UIColor { traits in
         if traits.userInterfaceStyle == .dark {
-            return UIColor(red: 0.44, green: 0.83, blue: 0.79, alpha: 1)
+            return UIColor(red: 0.56, green: 0.79, blue: 1, alpha: 1)
         }
-        return UIColor(red: 0.06, green: 0.40, blue: 0.38, alpha: 1)
+        return UIColor(red: 0.10, green: 0.34, blue: 0.55, alpha: 1)
     })
+    static let selection = Color(red: 0.10, green: 0.36, blue: 0.58)
+}
+
+struct PocketBackdrop: View {
+    var body: some View {
+        ZStack {
+            PocketStyle.background
+            RadialGradient(colors: [Color.blue.opacity(0.15), .clear], center: .topTrailing,
+                           startRadius: 12, endRadius: 460)
+            RadialGradient(colors: [Color.mint.opacity(0.15), .clear], center: .bottomLeading,
+                           startRadius: 20, endRadius: 390)
+        }
+        .ignoresSafeArea()
+        .accessibilityHidden(true)
+    }
 }
 
 struct PageScroll<Content: View>: View {
@@ -24,18 +47,68 @@ struct PageScroll<Content: View>: View {
                 .padding(.vertical, 16)
                 .frame(maxWidth: .infinity)
         }
-        .background(PocketStyle.background)
+        .background { PocketBackdrop() }
     }
 }
 
 struct PocketCard<Content: View>: View {
     @ViewBuilder var content: () -> Content
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorScheme) private var scheme
+
+    private let shape = RoundedRectangle(cornerRadius: 22)
 
     var body: some View {
         content()
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(16)
-            .background(PocketStyle.card, in: RoundedRectangle(cornerRadius: 18))
+            .background {
+                if reduceTransparency {
+                    shape.fill(PocketStyle.card)
+                } else {
+                    shape.fill(.thinMaterial)
+                        .overlay { shape.fill(PocketStyle.card.opacity(scheme == .dark ? 0.60 : 0.72)) }
+                }
+            }
+            .overlay { shape.strokeBorder(Color.primary.opacity(0.08)) }
+            .shadow(color: .black.opacity(scheme == .dark ? 0.12 : 0.06), radius: 12, x: 0, y: 4)
+    }
+}
+
+struct PocketIconBadge: View {
+    let icon: String
+    var tint: Color = PocketStyle.accent
+    var size: CGFloat = 36
+
+    var body: some View {
+        Image(systemName: icon)
+            .font(.system(size: size * 0.45, weight: .semibold))
+            .foregroundStyle(tint)
+            .frame(width: size, height: size)
+            .background(tint.opacity(0.13), in: RoundedRectangle(cornerRadius: size * 0.32))
+            .accessibilityHidden(true)
+    }
+}
+
+struct PocketChip: View {
+    let title: String
+    let selected: Bool
+    var expands = false
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(selected ? PocketStyle.accent : Color.primary)
+                .padding(.horizontal, 9)
+                .frame(maxWidth: expands ? .infinity : nil, minHeight: 44)
+                .background(selected ? PocketStyle.accent.opacity(0.15) : PocketStyle.card, in: Capsule())
+                .overlay { Capsule().strokeBorder(selected ? PocketStyle.accent.opacity(0.55) : Color.primary.opacity(0.08)) }
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 
@@ -48,9 +121,12 @@ struct StatePanel: View {
 
     var body: some View {
         PocketCard {
-            VStack(alignment: .leading, spacing: 8) {
-                Label(title, systemImage: icon)
-                    .font(.headline)
+            VStack(alignment: .leading, spacing: 9) {
+                HStack(spacing: 10) {
+                    PocketIconBadge(icon: icon)
+                    Text(title)
+                }
+                .font(.headline)
                 Text(detail)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
@@ -80,17 +156,23 @@ struct CourseRow: View {
     let time: BellTime?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text(course.name)
-                .font(.headline)
-                .foregroundStyle(.primary)
-            Text([course.periods, time?.label ?? "时间待确认"].joined(separator: " · "))
-                .font(.subheadline)
-                .foregroundStyle(PocketStyle.accent)
-            if let location = course.location {
-                Label(location, systemImage: "mappin")
+        HStack(spacing: 10) {
+            Capsule()
+                .fill(CoursePalette.color(for: course))
+                .frame(width: 4, height: 34)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 5) {
+                Text(course.name)
+                    .font(.headline)
+                    .foregroundStyle(.primary)
+                Text([course.periods, time?.label ?? "时间待确认"].joined(separator: " · "))
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(PocketStyle.accent)
+                if let location = course.location {
+                    Label(location, systemImage: "mappin")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

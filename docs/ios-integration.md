@@ -93,13 +93,21 @@ func completeTimetableLogin(
 | `timetable.syncWeek(year:term:week:)` | 用索引中的学年和学期标识查询所选教学周。成功空周的 `meetings` 为空，且仍有七天 `dates`。 |
 | `timetable.signOut()` | 使当前会话和未完成的登录失效并清除课表缓存。返回 `nil` 表示清除成功。返回 `STORAGE` 时提示重试清除，当前进程会阻止读取此前的课表。 |
 | `classrooms.query(query:)` | 接受 `FreeClassroomQuery`，包含 `Campus`、上海日期、教学楼（全部传 `全部`）和 `1...13` 范围内的节次。返回选楼项、目录和 `availableRooms`。 |
+| `CampusDirectory.companion.parse(raw:)` | 校验办公通讯录的 UTF-8 JSON，成功返回可查询的目录，资源损坏或不符合格式时返回 `nil`。 |
+| `directory.search(campus:keyword:)` | 校区使用 `tdw` 或 `gzk`。空搜索词列出校区办公窗口，关键词匹配单位、窗口名称、地址、号码与别名。 |
 
 `AUTH_REQUIRED` 表示需要建立新的业务会话，`LOGIN_IN_PROGRESS` 表示登录交接未结束。`SUPERSEDED` 表示该调用所属的会话或尝试已被替换，界面丢弃对应结果。`TIMEOUT`、`NETWORK`、`UPSTREAM` 可提示稍后重试。`PROTOCOL`、`RESPONSE_TOO_LARGE` 表示学校返回无法使用。`INVALID_INPUT` 表示调用参数越界，`STORAGE` 表示本地读写失败。换号或退出时，宿主也应清空页面已持有的个人数据。
 
 课表日期使用上海校园日期的 `yyyy-MM-dd`。`isoWeekday` 周一为 1、周日为 7。`fetchedAtEpochMillis` 是 Unix 毫秒时间戳，缓存里的 `currentWeek` 是当时学校报告的周次。可用 `TimetableBellSchedule.shared.timeForPeriod(period:)` 取得第 1 至 12 节的学校作息。第 13 和 14 节返回 `nil`。Kotlin `Int` 在函数参数中通常导入为 `Int32`，可空 `Int` 和列表中的 `Int` 使用 `KotlinInt`。
 
+## 校园通讯录与服务入口
+
+XcodeGen 将 `DirectoryData.json` 加入 App bundle。SwiftUI 从 bundle 加载该资源，KMP 负责解析、校验和筛选。资料只收录学校公开的办公电话、办事地点和官网来源，离线可用。服务广场的空闲教室和校园通讯录走原生页面，官网条目通过系统内置浏览页交接。唐岛湾电费沿用校方微信授权入口，古镇口由独立官网处理，TLS 校验由系统执行。 [SwiftUI 通讯录](../iosApp/Sources/DirectoryView.swift) · [KMP 目录](../shared/src/commonMain/kotlin/com/upcpocket/shared/directory/CampusDirectory.kt) · [资料许可](../iosApp/Sources/DirectoryLicense.txt)
+
 ## 持久化与验收
 
 iOS 将课表索引和成功周以版本化 JSON 原子写入应用的 `Library/Caches/UPCPocketKit`。缓存可能由系统清理。Cookie 只存在进程内，密码只在官方页面输入。结束进程后可离线读取已缓存课表。原版课表接口缺少用户标识，每次新会话成功时用新索引替换旧快照。JVM 默认使用内存缓存，磁盘缓存测试复用 iOS 使用的共享文件实现。 [Apple 文件目录约定](https://developer.apple.com/documentation/foundation/using-the-file-system-effectively)
+
+SwiftUI 使用本机持久化保存置顶服务、视图偏好、个人日程和专注记录。番茄钟保存截止时间或暂停余量，前台恢复时核对是否完成，以截止时间记录专注归属日。课程、日程和专注均使用上海校园日期。退出课表账号只清理课表会话与课程缓存。 [本机日程与专注](../iosApp/Sources/PlannerModel.swift)
 
 Ubuntu 和 Windows CI 运行 common metadata 编译和 JVM 测试。macOS CI 构建框架，检查架构切片和 iOS 15.0 的 Swift 导入，生成 App 工程并在 iPad 模拟器上运行 Swift 单元测试。真机由 CI 生成无签名 IPA。用本人账号签名安装后，在校园网络中核验登录、验证码、Cookie 交接、单周同步及退出。 [iPad 试跑](../iosApp/README.md#windows-侧载到-ipad)

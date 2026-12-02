@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ClassroomView: View {
     let model: ClassroomModel
+    @ScaledMetric(relativeTo: .subheadline) private var periodChipWidth = 59.0
 
     var body: some View {
         PageScroll {
@@ -18,30 +19,33 @@ struct ClassroomView: View {
     private var filters: some View {
         PocketCard {
             VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 10) {
+                    PocketIconBadge(icon: "slider.horizontal.3", tint: .indigo)
+                    Text("查询条件").font(.headline).accessibilityAddTraits(.isHeader)
+                }
+                Text("请连接校园网后查询，结果为所选节次均空闲的教室。")
+                    .font(.subheadline).foregroundStyle(.secondary)
                 Picker("校区", selection: Binding(get: { model.filters.campus }, set: model.selectCampus)) {
                     ForEach(CampusChoice.allCases) { Text($0.name).tag($0) }
                 }
                 .pickerStyle(.segmented)
                 .accessibilityLabel("校区")
 
+                Divider()
                 DatePicker("查询日期", selection: dateSelection, displayedComponents: .date)
-                Picker("教学楼", selection: Binding(get: { model.filters.building }, set: model.selectBuilding)) {
-                    ForEach(model.buildings, id: \.self) { Text($0).tag($0) }
-                }
-                .pickerStyle(.menu)
-                if model.buildings.count == 1 {
-                    Text("首次查询后可选择学校返回的教学楼。")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
+                    .datePickerStyle(.compact)
+                buildings
 
                 Divider()
-                Text("查询节次")
+                Text("节次")
                     .font(.headline)
                     .accessibilityAddTraits(.isHeader)
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 46), spacing: 8)], spacing: 8) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: periodChipWidth), spacing: 6)], spacing: 6) {
                     ForEach(1...13, id: \.self) { period in
-                        periodButton(period)
+                        PocketChip(title: "\(period) 节", selected: model.filters.periods.contains(period), expands: true) {
+                            model.togglePeriod(period)
+                        }
+                        .accessibilityLabel("第 \(period) 节")
                     }
                 }
                 if model.filters.periods.isEmpty {
@@ -64,32 +68,32 @@ struct ClassroomView: View {
         Binding(get: { CampusClock.date(model.filters.day) ?? .now }, set: model.selectDate)
     }
 
-    private func periodButton(_ period: Int) -> some View {
-        let selected = model.filters.periods.contains(period)
-        return Button {
-            model.togglePeriod(period)
-        } label: {
-            Text("\(period)")
-                .font(.callout.weight(.semibold))
-                .monospacedDigit()
-                .frame(maxWidth: .infinity, minHeight: 44)
-                .foregroundStyle(selected ? PocketStyle.accent : Color.primary)
-                .background(selected ? PocketStyle.accent.opacity(0.17) : PocketStyle.background,
-                            in: RoundedRectangle(cornerRadius: 9))
-                .overlay {
-                    if selected { RoundedRectangle(cornerRadius: 9).strokeBorder(PocketStyle.accent, lineWidth: 1) }
+    private var buildings: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Text("教学楼").font(.headline).accessibilityAddTraits(.isHeader)
+            if model.buildings.count == 1 {
+                Text("先查询全部教学楼，随后可按楼栋筛选。")
+                    .font(.subheadline).foregroundStyle(.secondary)
+            } else {
+                ScrollView(.horizontal) {
+                    HStack(spacing: 6) {
+                        ForEach(model.buildings, id: \.self) { building in
+                            PocketChip(title: building, selected: building == model.filters.building) {
+                                model.selectBuilding(building)
+                            }
+                        }
+                    }
                 }
+                .scrollIndicators(.hidden)
+            }
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel("第 \(period) 节")
-        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     @ViewBuilder
     private var results: some View {
         switch model.availability {
         case .idle:
-            StatePanel(title: "等待查询", detail: "查询结果包含所选节次都空闲的教室。", icon: "door.left.hand.open")
+            StatePanel(title: "等待查询", detail: "选好日期和节次后，点击查询。", icon: "door.left.hand.open")
         case .loading:
             BusyPanel(title: "正在查询空闲教室")
         case .failed(let issue):

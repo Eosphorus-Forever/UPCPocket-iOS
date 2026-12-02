@@ -24,12 +24,37 @@ final class CampusModelsTests: XCTestCase {
         XCTAssertEqual(CampusClock.minuteOfDay(instant("2025-08-31T16:00:00Z")), 0)
         XCTAssertNil(CampusClock.date("2025-02-30"))
         XCTAssertEqual(index.suggestedWeek(on: "2025-09-08")?.number, 2)
+        XCTAssertEqual(index.activeWeek(on: "2025-09-08")?.number, 2)
+        XCTAssertNil(index.activeWeek(on: "2026-01-19"))
     }
 
     func testWeekLayoutThresholdAndAccessibility() {
-        XCTAssertFalse(WeekLayout.usesColumns(width: 819, accessibilitySize: false))
-        XCTAssertTrue(WeekLayout.usesColumns(width: 820, accessibilitySize: false))
+        XCTAssertFalse(WeekLayout.usesColumns(width: 559, accessibilitySize: false))
+        XCTAssertTrue(WeekLayout.usesColumns(width: 560, accessibilitySize: false))
         XCTAssertFalse(WeekLayout.usesColumns(width: 1000, accessibilitySize: true))
+    }
+
+    func testWeekGridGroupsOnlyOverlappingPeriods() {
+        func course(_ id: String, start: Int, end: Int) -> CourseMeeting {
+            CourseMeeting(id: id, name: id, day: "2025-09-01", firstPeriod: start, lastPeriod: end,
+                          location: nil, teacher: nil, weeks: "")
+        }
+        let blocks = TimetableGridBlock.make(for: [
+            course("晚课", start: 13, end: 14),
+            course("早课 A", start: 1, end: 2),
+            course("早课 B", start: 2, end: 4),
+            course("早课 C", start: 4, end: 6),
+            course("相邻课", start: 7, end: 7)
+        ])
+        XCTAssertEqual(blocks.map(\.firstPeriod), [1, 7, 13])
+        XCTAssertEqual(blocks.map(\.lastPeriod), [6, 7, 14])
+        XCTAssertEqual(blocks.map { $0.courses.map(\.id) }, [["早课 A", "早课 B", "早课 C"], ["相邻课"], ["晚课"]])
+    }
+
+    func testCoursePaletteUsesStableNormalizedNames() {
+        XCTAssertEqual(CoursePalette.index(for: "高等数学"), 7)
+        XCTAssertEqual(CoursePalette.index(for: "  高等数学\n"), CoursePalette.index(for: "高等数学"))
+        XCTAssertEqual(CoursePalette.index(for: "Café"), CoursePalette.index(for: "Cafe\u{0301}"))
     }
 
     func testActionableErrorMapping() {

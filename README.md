@@ -2,7 +2,12 @@
 
 面向中国石油大学（华东）的非官方校园工具。项目使用 Kotlin Multiplatform 实现共享业务层，由 SwiftUI 宿主负责界面和系统交互。
 
-iPhone 和 iPad 原型提供今日课程与下一节课概览、可离线查看的周课表、唐岛湾和古镇口的空闲教室查询，以及会话与校区设置。课表通过校方 CAS 网页授权，用户按需同步教学周。
+iPhone 和 iPad 版提供 **首页 / 课表 / 服务 / 专注** 四个入口。紧凑窗口使用悬浮底栏，宽窗口使用侧栏。
+
+- 首页显示教学周进度、今日课程、个人日程、置顶服务和校园概览。设置入口在校区头图右上角。
+- 课表支持周网格、日列表、课程详情和节次作息。通过校方 CAS 授权，同步后的教学周可离线查看。
+- 服务广场可按分类或关键词找服务并置顶。提供两校区空闲教室、公开办公通讯录和常用官方网页。
+- 专注提供番茄钟、专注历史、待办和个人日程。计时状态和记录保存在本机。
 
 参与开发时请先阅读 [协作指引](AGENTS.md)。
 
@@ -10,7 +15,7 @@ iPhone 和 iPad 原型提供今日课程与下一节课概览、可离线查看�
 
 - 根目录管理 Gradle Wrapper、依赖版本与 CI。
 - [`shared/`](shared/) 放置 KMP 共享业务、iOS 导出和公共测试。
-- [`iosApp/`](iosApp/) 放置 SwiftUI 原型、Swift 单元测试与 XcodeGen 工程配置。App 支持 iOS/iPadOS 17.0 及以上，覆盖 iPhone 和 iPad。共享框架的部署下限为 iOS 15.0。
+- [`iosApp/`](iosApp/) 放置 SwiftUI 宿主、Swift 单元测试与 XcodeGen 工程配置。App 支持 iOS/iPadOS 17.0 及以上，覆盖 iPhone 和 iPad。共享框架的部署下限为 iOS 15.0。
 
 ## Windows 开发
 
@@ -20,7 +25,7 @@ iPhone 和 iPad 原型提供今日课程与下一节课概览、可离线查看�
 .\gradlew.bat :shared:compileCommonMainKotlinMetadata :shared:jvmTest
 ```
 
-测试使用合成响应和临时磁盘目录。报告位于 `shared/build/reports/tests/jvmTest/index.html`。
+测试使用合成响应、临时磁盘目录和随应用交付的公开办公通讯录。报告位于 `shared/build/reports/tests/jvmTest/index.html`。
 
 `.\gradlew.bat :shared:build` 还会在 Windows 上编译三个 iOS target 的 Kotlin/Native 库。首次运行需要下载 Kotlin/Native 工具链。Apple framework 链接和 iOS 测试运行需要 macOS。
 

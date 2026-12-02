@@ -74,6 +74,7 @@ jobs:
 
           let timetable: TimetableRepository = UpcPocket.shared.timetable
           let classrooms: FreeClassroomRepository = UpcPocket.shared.classrooms
+          let directory: CampusDirectory? = CampusDirectory.companion.parse(raw: "")
           SWIFT
           xcrun --sdk iphonesimulator swiftc -typecheck -target arm64-apple-ios15.0-simulator \
             -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" -F "$simulator_slice" "$smoke_test"
