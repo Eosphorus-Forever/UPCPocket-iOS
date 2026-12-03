@@ -3,8 +3,14 @@ import UIKit
 import UPCPocketKit
 
 struct DirectoryView: View {
+    private enum Section: String, CaseIterable {
+        case offices = "办公单位"
+        case faculty = "教师名录"
+    }
+
     @State private var campus: CampusChoice
     @State private var keyword = ""
+    @State private var section = Section.offices
     private static let directory: CampusDirectory? = {
         guard let url = Bundle.main.url(forResource: "DirectoryData", withExtension: "json"),
               let raw = try? String(contentsOf: url, encoding: .utf8) else { return nil }
@@ -18,34 +24,47 @@ struct DirectoryView: View {
     var body: some View {
         PageScroll {
             LazyVStack(alignment: .leading, spacing: 14) {
-                PocketCard {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Picker("校区", selection: $campus) {
-                            ForEach(CampusChoice.allCases) { Text($0.name).tag($0) }
-                        }.pickerStyle(.segmented)
-                        TextField("搜索单位、窗口、地址或电话", text: $keyword)
-                            .textFieldStyle(.roundedBorder)
-                        Text("离线办公电话 · 信息可能变更，请以官网为准")
-                            .font(.subheadline).foregroundStyle(.secondary)
-                    }
+                Picker("通讯录类别", selection: $section) {
+                    ForEach(Section.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }
-                if let directory = Self.directory {
-                    let offices = directory.search(campus: campus == .tangdaowan ? "tdw" : "gzk", keyword: keyword)
-                    if offices.isEmpty {
-                        StatePanel(title: "没有匹配的办公电话", detail: "试试其他关键词或校区。", icon: "magnifyingglass")
-                    } else {
-                        ForEach(offices, id: \.id) { office in
-                            officeCard(office)
-                        }
-                    }
+                .pickerStyle(.segmented)
+                if section == .faculty {
+                    FacultyDirectorySection()
                 } else {
-                    StatePanel(title: "通讯录无法读取", detail: "随应用提供的离线数据不可用，请更新或重新安装应用。", icon: "exclamationmark.circle")
+                    officeDirectory
                 }
-                Text("数据整理自 UPCPocket Android 校园通讯录（MIT），来源为各单位官网。")
-                    .font(.footnote).foregroundStyle(.secondary)
             }
         }
         .navigationTitle("校园通讯录")
+    }
+
+    @ViewBuilder
+    private var officeDirectory: some View {
+        PocketCard {
+            VStack(alignment: .leading, spacing: 12) {
+                Picker("校区", selection: $campus) {
+                    ForEach(CampusChoice.allCases) { Text($0.name).tag($0) }
+                }.pickerStyle(.segmented)
+                TextField("搜索单位、窗口、地址或电话", text: $keyword)
+                    .textFieldStyle(.roundedBorder)
+                Text("离线办公电话 · 信息可能变更，请以官网为准")
+                    .font(.subheadline).foregroundStyle(.secondary)
+            }
+        }
+        if let directory = Self.directory {
+            let offices = directory.search(campus: campus == .tangdaowan ? "tdw" : "gzk", keyword: keyword)
+            if offices.isEmpty {
+                StatePanel(title: "没有匹配的办公电话", detail: "试试其他关键词或校区。", icon: "magnifyingglass")
+            } else {
+                ForEach(offices, id: \.id) { office in
+                    officeCard(office)
+                }
+            }
+        } else {
+            StatePanel(title: "通讯录无法读取", detail: "随应用提供的离线数据不可用，请更新或重新安装应用。", icon: "exclamationmark.circle")
+        }
+        Text("数据整理自 UPCPocket Android 校园通讯录（MIT），来源为各单位官网。")
+            .font(.footnote).foregroundStyle(.secondary)
     }
 
     private func officeCard(_ office: DirectoryOffice) -> some View {
