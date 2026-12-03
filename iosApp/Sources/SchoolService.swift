@@ -90,7 +90,7 @@ struct SchoolKitService: TimetableService, ClassroomService {
     }
 
     func time(for period: Int) -> BellTime? {
-        guard (1...14).contains(period),
+        guard WeekLayout.periods.contains(period),
               let slot = TimetableBellSchedule.shared.timeForPeriod(period: Int32(period)) else { return nil }
         return BellTime(startsAt: slot.startsAt, endsAt: slot.endsAt)
     }
