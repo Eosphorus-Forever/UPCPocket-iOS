@@ -29,7 +29,8 @@ final class CampusModelsTests: XCTestCase {
     }
 
     func testWeekLayoutThresholdAndAccessibility() {
-        XCTAssertFalse(WeekLayout.usesColumns(width: 559, accessibilitySize: false))
+        XCTAssertFalse(WeekLayout.usesColumns(width: 279, accessibilitySize: false))
+        XCTAssertTrue(WeekLayout.usesColumns(width: 280, accessibilitySize: false))
         XCTAssertTrue(WeekLayout.usesColumns(width: 560, accessibilitySize: false))
         XCTAssertFalse(WeekLayout.usesColumns(width: 1000, accessibilitySize: true))
     }
@@ -40,15 +41,33 @@ final class CampusModelsTests: XCTestCase {
                           location: nil, teacher: nil, weeks: "")
         }
         let blocks = TimetableGridBlock.make(for: [
-            course("晚课", start: 13, end: 14),
+            course("晚课", start: 11, end: 12),
             course("早课 A", start: 1, end: 2),
             course("早课 B", start: 2, end: 4),
             course("早课 C", start: 4, end: 6),
             course("相邻课", start: 7, end: 7)
         ])
-        XCTAssertEqual(blocks.map(\.firstPeriod), [1, 7, 13])
-        XCTAssertEqual(blocks.map(\.lastPeriod), [6, 7, 14])
+        XCTAssertEqual(blocks.map(\.firstPeriod), [1, 7, 11])
+        XCTAssertEqual(blocks.map(\.lastPeriod), [6, 7, 12])
         XCTAssertEqual(blocks.map { $0.courses.map(\.id) }, [["早课 A", "早课 B", "早课 C"], ["相邻课"], ["晚课"]])
+    }
+
+    func testWeekFiltersUnsupportedPeriodsFromExistingCache() {
+        func course(_ id: String, start: Int, end: Int) -> CourseMeeting {
+            CourseMeeting(id: id, name: id, day: "2025-09-01", firstPeriod: start, lastPeriod: end,
+                          location: nil, teacher: nil, weeks: "")
+        }
+        let cachedWeek = week(courses: [
+            course("第 12 节", start: 12, end: 12),
+            course("第 13–14 节", start: 13, end: 14),
+            course("跨出有效节次", start: 12, end: 13),
+            course("无效范围", start: 5, end: 4)
+        ])
+        XCTAssertEqual(Array(WeekLayout.periods), Array(1...12))
+        XCTAssertEqual(cachedWeek.days.count, 7)
+        XCTAssertTrue(cachedWeek.hasCourses)
+        XCTAssertEqual(cachedWeek.courses(on: "2025-09-01").map(\.id), ["第 12 节"])
+        XCTAssertFalse(week(courses: [course("第 13 节", start: 13, end: 13)]).hasCourses)
     }
 
     func testCoursePaletteUsesStableNormalizedNames() {
@@ -80,7 +99,7 @@ final class CampusModelsTests: XCTestCase {
         let courses = [
             CourseMeeting(id: "early", name: "早", day: "2025-09-01", firstPeriod: 1, lastPeriod: 1, location: nil, teacher: nil, weeks: ""),
             CourseMeeting(id: "next", name: "下节", day: "2025-09-01", firstPeriod: 3, lastPeriod: 3, location: nil, teacher: nil, weeks: ""),
-            CourseMeeting(id: "unknown", name: "未知", day: "2025-09-01", firstPeriod: 13, lastPeriod: 13, location: nil, teacher: nil, weeks: ""),
+            CourseMeeting(id: "unknown", name: "未知", day: "2025-09-01", firstPeriod: 5, lastPeriod: 5, location: nil, teacher: nil, weeks: ""),
             CourseMeeting(id: "tomorrow", name: "明天", day: "2025-09-02", firstPeriod: 1, lastPeriod: 1, location: nil, teacher: nil, weeks: "")
         ]
         let time: (CourseMeeting) -> BellTime? = { course in
